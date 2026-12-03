@@ -4,14 +4,30 @@
   // Embedded pages (inside the admin shell iframe) must not inject their own chrome.
   const isEmbedded = window.self !== window.top || new URLSearchParams(window.location.search).has('embed');
 
-  const NAV_ITEMS = [
-    { id: 'users', href: '/users.html', icon: 'group', key: 'admin.nav.users', label: '用户管理' },
-    { id: 'account-bindings', href: '/account-bindings.html', icon: 'account_tree', key: 'admin.nav.account_bindings', label: '用户应用' },
-    { id: 'apps', href: '/apps.html', icon: 'apps', key: 'admin.nav.apps', label: '应用管理' },
-    { id: 'tokens', href: '/tokens.html', icon: 'vpn_key', key: 'admin.nav.tokens', label: '令牌审计' },
-    { id: 'security', href: '/security.html', icon: 'security', key: 'admin.nav.security', label: '安全设置' },
-    { id: 'smtp', href: '/smtp.html', icon: 'outgoing_mail', key: 'admin.nav.smtp', label: '发件设置' }
+  const NAV_GROUPS = [
+    {
+      key: 'admin.nav.section_identity',
+      items: [
+        { id: 'users', href: '/users.html', icon: 'group', key: 'admin.nav.users', label: '用户管理' },
+        { id: 'account-bindings', href: '/account-bindings.html', icon: 'account_tree', key: 'admin.nav.account_bindings', label: '用户应用' }
+      ]
+    },
+    {
+      key: 'admin.nav.section_access',
+      items: [
+        { id: 'apps', href: '/apps.html', icon: 'apps', key: 'admin.nav.apps', label: '应用管理' },
+        { id: 'security', href: '/security.html', icon: 'security', key: 'admin.nav.security', label: '安全设置' },
+        { id: 'smtp', href: '/smtp.html', icon: 'outgoing_mail', key: 'admin.nav.smtp', label: '发件设置' }
+      ]
+    },
+    {
+      key: 'admin.nav.section_operations',
+      items: [
+        { id: 'tokens', href: '/tokens.html', icon: 'vpn_key', key: 'admin.nav.tokens', label: '令牌审计' }
+      ]
+    }
   ];
+  const NAV_ITEMS = NAV_GROUPS.flatMap(group => group.items);
   const RESOURCE_ITEMS = [
     { id: 'docs', href: '/api-docs.html', icon: 'menu_book', key: 'admin.nav.docs', label: 'API 文档' }
   ];
@@ -35,31 +51,39 @@
     </a>`;
   }
 
+  function groupForRoute(routeId) {
+    return NAV_GROUPS.find(group => group.items.some(item => item.id === routeId));
+  }
+
   function buildSidebarContent(activeId) {
-    const mainNav = NAV_ITEMS.map(item => navItemHtml(item, activeId)).join('');
     const resourceNav = RESOURCE_ITEMS.map(item => navItemHtml(item, activeId)).join('');
+    const mainNav = NAV_GROUPS.map(group => `
+        <div class="admin-nav-section">
+          <p class="admin-nav-group admin-nav-label">${escapeHtml(t(group.key))}</p>
+          ${group.items.map(item => navItemHtml(item, activeId)).join('')}
+        </div>`).join('');
 
     return `
-      <div class="admin-sidebar-scroll">
-        <p class="admin-nav-group admin-nav-label">${escapeHtml(t('admin.nav.section_admin'))}</p>
+      <nav class="admin-sidebar-scroll" aria-label="${escapeHtml(t('admin.nav.brand_subtitle'))}">
         ${mainNav}
-        <p class="admin-nav-group admin-nav-label">${escapeHtml(t('admin.nav.section_resources'))}</p>
-        ${resourceNav}
-      </div>`;
+        <div class="admin-nav-section">
+          <p class="admin-nav-group admin-nav-label">${escapeHtml(t('admin.nav.section_resources'))}</p>
+          ${resourceNav}
+        </div>
+      </nav>`;
   }
 
   // Account dropdown lives in the top-right corner of the top bar.
   function buildTopbarHtml(activeId) {
-    const isResource = RESOURCE_ITEMS.some(item => item.id === activeId);
-    const routeLabel = NAV_ITEMS.concat(RESOURCE_ITEMS).find(item => item.id === activeId);
-    const sectionLabel = isResource ? t('admin.nav.section_resources') : t('admin.nav.section_admin');
+    const sectionGroup = groupForRoute(activeId);
+    const sectionLabel = sectionGroup ? t(sectionGroup.key) : t('admin.nav.section_resources');
     return `
       <div class="admin-topbar-start">
         <button class="admin-icon-btn admin-sidebar-toggle" type="button" data-admin-collapse title="${escapeHtml(t('admin.nav.collapse'))}" aria-label="${escapeHtml(t('admin.nav.collapse'))}" aria-controls="adminSidebar">
           <span class="material-symbols-outlined">menu_open</span>
         </button>
         <a class="admin-brand" href="/admin.html#/users">
-          <span class="admin-brand-logo">V</span>
+          <span class="admin-brand-logo" aria-hidden="true">V</span>
           <span class="admin-brand-text">
             <span class="font-headline">${escapeHtml(t('common.brand'))}</span>
             <span class="admin-brand-sub">${escapeHtml(t('admin.nav.brand_subtitle'))}</span>
@@ -67,8 +91,6 @@
         </a>
         <nav class="admin-breadcrumb" id="adminBreadcrumb" aria-label="${escapeHtml(t('admin.nav.brand_subtitle'))}">
           <span class="admin-breadcrumb-section" id="adminBreadcrumbSection">${escapeHtml(sectionLabel)}</span>
-          <span class="admin-breadcrumb-sep" aria-hidden="true">/</span>
-          <span class="admin-breadcrumb-current" id="adminPageTitle">${escapeHtml(routeLabel ? t(routeLabel.key) : '')}</span>
         </nav>
       </div>
       <div class="admin-topbar-end">
@@ -219,12 +241,10 @@
         link.setAttribute('aria-current', isActive ? 'page' : 'false');
       });
       const route = routeForHash(window.location.hash);
-      const titleEl = topbar.querySelector('#adminPageTitle');
-      if (titleEl) titleEl.textContent = t(route.key);
       const sectionEl = topbar.querySelector('#adminBreadcrumbSection');
       if (sectionEl) {
-        const isResource = RESOURCE_ITEMS.some(item => item.id === route.id);
-        sectionEl.textContent = t(isResource ? 'admin.nav.section_resources' : 'admin.nav.section_admin');
+        const sectionGroup = groupForRoute(route.id);
+        sectionEl.textContent = t(sectionGroup ? sectionGroup.key : 'admin.nav.section_resources');
       }
     }
 
