@@ -8,9 +8,83 @@
 
 /* ---------- 页头：标题只在外壳顶栏出现，这里只留描述与主操作 ---------- */
 
+.admin-main {
+  --control-height: 44px;
+  --control-height-sm: 44px;
+}
+
+.admin-main .napi-btn {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.admin-main .napi-btn-sm {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.admin-main .napi-panel-title {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.admin-main .napi-panel-desc,
+.admin-main .napi-hint {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.admin-main .napi-label,
+.admin-main .admin-cell-sub {
+  font-size: 13px;
+}
+
+.admin-main .napi-input,
+.admin-main .napi-select,
+.admin-main .napi-textarea {
+  font-size: 14px;
+}
+.admin-main > .napi-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-page-eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.admin-page-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-family: 'Manrope', sans-serif;
+  font-size: clamp(25px, 2vw, 30px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
 .admin-page-desc {
   max-width: 760px;
   margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.65;
 }
 
 .admin-page-head-copy {
@@ -90,7 +164,7 @@
 }
 
 .admin-binding-item {
-  padding-block: var(--space-3);
+  padding-block: 16px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -139,8 +213,8 @@
 
 .admin-form-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
 }
 
 .admin-form-grid .napi-field {
@@ -156,6 +230,23 @@
 }
 
 @media (max-width: 640px) {
+    .admin-main > .napi-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+    padding-bottom: 18px;
+  }
+
+  .admin-settings-index {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 14px;
+  }
+
+  .admin-settings-index a {
+    flex: 0 0 auto;
+  }
+
   .admin-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -204,7 +295,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-block: var(--space-3);
+  padding-block: 16px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -234,9 +325,9 @@
 /* ---------- 状态条：JS 会给 #statusBar 直接重写 className ---------- */
 
 .admin-status {
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   background: var(--surface-subtle);
   color: var(--text-muted);
   font-size: 12px;
@@ -270,7 +361,9 @@
  */
 html[data-admin-page] .napi-panel,
 html[data-admin-page] .napi-card {
-  border-radius: var(--radius-md);
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--surface-card);
   box-shadow: none;
 }
 
@@ -278,7 +371,7 @@ html[data-admin-page] .napi-card {
 
 .admin-toolbar-card {
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: 8px;
   background: var(--surface-card);
 }
 
@@ -288,7 +381,7 @@ html[data-admin-page] .napi-card {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: 14px 18px;
 }
 
 .admin-search {
@@ -324,7 +417,7 @@ html[data-admin-page] .napi-card {
 .admin-table-panel {
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: 8px;
   background: var(--surface-card);
 }
 
@@ -464,7 +557,11 @@ th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
 .admin-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-card);
 }
 
 /* 两列一直保持到最窄宽度：四个指标只装一个数字，单列会堆成四条高行。
@@ -473,6 +570,14 @@ th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
 @media (max-width: 960px) {
   .admin-stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-stat:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .admin-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--line-soft);
   }
 }
 
@@ -502,10 +607,58 @@ th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
 
 .admin-stat {
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: 18px 20px;
+  border: 0;
+  border-right: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+}
+
+.admin-stat:last-child {
+  border-right: 0;
+}
+
+.admin-stat-grid .admin-stat-value {
+  font-size: 24px;
+}
+
+.admin-settings-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-settings-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   background: var(--surface-card);
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color var(--admin-motion), background-color var(--admin-motion), color var(--admin-motion);
+}
+
+.admin-settings-index a:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.admin-settings-index a:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+html[data-admin-page="security"] .napi-panel[id] {
+  scroll-margin-top: 24px;
 }
 
 .admin-stat-label {
@@ -674,9 +827,9 @@ th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
 }
 
 .admin-subform {
-  padding: var(--space-4);
+  padding: 20px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: 7px;
   background: var(--surface-subtle);
 }
 

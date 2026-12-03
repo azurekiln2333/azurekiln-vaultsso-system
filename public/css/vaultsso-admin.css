@@ -5,9 +5,29 @@
  */
 
 :root {
-  --admin-sidebar-width: 256px;
-  --admin-sidebar-width-collapsed: 68px;
-  --admin-topbar-height: 56px;
+  --surface-page: #f3f5f8;
+  --surface-card: #ffffff;
+  --surface-subtle: #f7f8fa;
+  --surface-selected: rgba(34, 91, 189, 0.1);
+  --text-strong: #172236;
+  --text-body: #344157;
+  --text-muted: #5f6d82;
+  --text-faint: #778398;
+  --accent: #1d4f91;
+  --accent-strong: #17427b;
+  --accent-bright: #235db6;
+  --accent-soft: #eaf1fb;
+  --line: #dce2eb;
+  --line-soft: #e9edf2;
+  --admin-sidebar-bg: #172236;
+  --admin-sidebar-hover: #223149;
+  --admin-sidebar-active: #293c59;
+  --admin-sidebar-label: #c0cad8;
+  --admin-sidebar-caption: #a5b1c3;
+  --admin-sidebar-mark: #8ab2ff;
+  --admin-sidebar-width: 248px;
+  --admin-sidebar-width-collapsed: 72px;
+  --admin-topbar-height: 64px;
   --admin-motion: var(--motion, 160ms cubic-bezier(0.33, 1, 0.68, 1));
 }
 
@@ -40,9 +60,9 @@ html[data-admin-page] body.vaultsso-page-surface {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3, 12px);
+  gap: var(--space-4, 16px);
   height: var(--admin-topbar-height);
-  padding: 0 var(--space-4, 16px);
+  padding: 0 24px;
   border-bottom: 1px solid var(--line-soft, rgba(18, 32, 51, 0.08));
   background: var(--surface-card, #ffffff);
 }
@@ -51,7 +71,7 @@ html[data-admin-page] body.vaultsso-page-surface {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 12px;
+  gap: 16px;
 }
 
 .admin-topbar-end {
@@ -65,10 +85,10 @@ html[data-admin-page] body.vaultsso-page-surface {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  border: 1px solid transparent;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border: 1px solid var(--line-soft, rgba(18, 32, 51, 0.08));
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted, rgba(18, 32, 51, 0.6));
@@ -78,7 +98,7 @@ html[data-admin-page] body.vaultsso-page-surface {
 
 .admin-icon-btn:hover {
   color: var(--accent-bright, #0b57d0);
-  border-color: rgba(11, 87, 208, 0.28);
+  border-color: var(--line, rgba(18, 32, 51, 0.14));
   background: var(--surface-hover, rgba(11, 87, 208, 0.06));
 }
 
@@ -97,8 +117,8 @@ html[data-admin-page] body.vaultsso-page-surface {
   width: 32px;
   height: 32px;
   flex: 0 0 32px;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #003d9b, #0b57d0);
+  border-radius: 9px;
+  background: #1d4f91;
   color: #ffffff;
   font-weight: 900;
   font-size: 16px;
@@ -108,7 +128,7 @@ html[data-admin-page] body.vaultsso-page-surface {
   display: flex;
   flex-direction: column;
   line-height: 1.2;
-  color: var(--accent-bright, #0b57d0);
+  color: var(--text-strong, #122033);
   font-weight: 800;
   font-size: 15px;
   white-space: nowrap;
@@ -117,7 +137,7 @@ html[data-admin-page] body.vaultsso-page-surface {
 .admin-brand-sub {
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-faint, rgba(18, 32, 51, 0.5));
+  color: var(--text-muted, rgba(18, 32, 51, 0.5));
 }
 
 /* The current page name appears exactly once, as the breadcrumb tail in the top bar. */
@@ -126,14 +146,14 @@ html[data-admin-page] body.vaultsso-page-surface {
   align-items: center;
   min-width: 0;
   gap: 8px;
-  padding-left: 14px;
-  border-left: 1px solid rgba(18, 32, 51, 0.12);
+  padding-left: 16px;
+  border-left: 1px solid var(--line, rgba(18, 32, 51, 0.12));
   font-size: 12px;
 }
 
 .admin-breadcrumb-section {
   flex: 0 0 auto;
-  color: rgba(18, 32, 51, 0.42);
+  color: var(--text-muted, rgba(18, 32, 51, 0.62));
   font-weight: 500;
   white-space: nowrap;
 }
@@ -176,7 +196,7 @@ html[data-admin-page] body.vaultsso-page-surface {
 
 .admin-account-trigger:hover,
 .admin-account-trigger[aria-expanded="true"] {
-  border-color: rgba(11, 87, 208, 0.28);
+  border-color: var(--line, rgba(18, 32, 51, 0.14));
   background: var(--surface-hover, rgba(11, 87, 208, 0.06));
   color: var(--accent-bright, #0b57d0);
 }
@@ -288,10 +308,10 @@ html[data-admin-page] body.vaultsso-page-surface {
   display: flex;
   flex-direction: column;
   width: var(--admin-sidebar-width);
-  padding: 12px 8px;
+  padding: 18px 10px;
   overflow: hidden;
-  border-right: 1px solid var(--line-soft, rgba(18, 32, 51, 0.08));
-  background: var(--surface-card, #ffffff);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--admin-sidebar-bg);
   transition: width var(--admin-motion), padding var(--admin-motion), transform var(--admin-motion);
 }
 
@@ -304,8 +324,8 @@ html[data-admin-page] body.vaultsso-page-surface {
 }
 
 .admin-nav-group {
-  margin: 20px 10px 8px;
-  color: var(--text-faint, rgba(18, 32, 51, 0.42));
+  margin: 24px 12px 8px;
+  color: var(--admin-sidebar-caption);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -314,20 +334,20 @@ html[data-admin-page] body.vaultsso-page-surface {
   transition: opacity var(--admin-motion), max-height var(--admin-motion), margin var(--admin-motion);
 }
 
-.admin-sidebar-scroll > .admin-nav-group:first-child {
+.admin-sidebar-scroll > .admin-nav-section:first-child .admin-nav-group {
   margin-top: 4px;
 }
 
 .admin-nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  margin-bottom: 3px;
-  padding: 8px 10px;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 4px;
+  padding: 9px 12px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted, rgba(18, 32, 51, 0.66));
+  border-radius: 7px;
+  color: var(--admin-sidebar-label);
   font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
@@ -339,21 +359,36 @@ html[data-admin-page] body.vaultsso-page-surface {
     padding var(--admin-motion);
 }
 
-.admin-nav-item:hover {
-  background: rgba(18, 32, 51, 0.045);
-  color: var(--text-strong, #122033);
+.admin-nav-item:hover,
+.admin-nav-item:focus-visible {
+  background: var(--admin-sidebar-hover);
+  color: #ffffff;
 }
 
-/* new-api selection: soft tint + accent text rather than a solid fill. */
+.admin-nav-item:focus-visible {
+  outline: 2px solid #a8c5ff;
+  outline-offset: 2px;
+}
+
 .admin-nav-item.active {
-  border-color: rgba(11, 87, 208, 0.18);
-  background: var(--surface-selected, rgba(11, 87, 208, 0.08));
-  color: var(--accent-bright, #0b57d0);
+  position: relative;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: var(--admin-sidebar-active);
+  color: #ffffff;
+}
+
+.admin-nav-item.active::before {
+  position: absolute;
+  inset: 9px auto 9px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--admin-sidebar-mark);
+  content: '';
 }
 
 .admin-nav-item.active:hover {
-  background: rgba(11, 87, 208, 0.11);
-  color: var(--accent-bright, #0b57d0);
+  background: var(--admin-sidebar-active);
+  color: #ffffff;
 }
 
 .admin-nav-item .material-symbols-outlined {
@@ -391,7 +426,7 @@ body.admin-collapsed .admin-nav-group {
   opacity: 0;
 }
 
-body.admin-collapsed .admin-sidebar-scroll > .admin-nav-group:first-child {
+body.admin-collapsed .admin-sidebar-scroll .admin-nav-section:first-child .admin-nav-group {
   margin-top: 0;
 }
 
@@ -421,8 +456,8 @@ body.admin-collapsed .admin-nav-item .admin-nav-label {
   padding: 6px 10px;
   overflow: visible;
   border-radius: var(--radius-xs);
-  background: var(--text-strong, #122033);
-  color: var(--surface-card, #ffffff);
+  background: #0f1725;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -442,13 +477,17 @@ body.admin-collapsed .admin-nav-item:focus-visible .admin-nav-label {
   min-height: 100vh;
   /* Fill the whole area right of the sidebar; utility classes must not cap it. */
   max-width: none !important;
-  padding-top: calc(var(--admin-topbar-height) + 24px) !important;
+  padding: calc(var(--admin-topbar-height) + 28px) 36px 48px !important;
 }
 
 @media (max-width: 640px) {
   /* Tighter page inset on narrow screens; keeps the 4px spacing scale. */
   .admin-main {
-    padding-inline: var(--space-4, 16px) !important;
+    padding: calc(var(--admin-topbar-height) + 24px) 16px 32px !important;
+  }
+
+  html[data-admin-embed] .admin-main {
+    padding: 24px 16px 32px !important;
   }
 }
 
@@ -504,7 +543,7 @@ body.admin-collapsed .admin-shell-body {
 /* Embedded pages (inside the shell iframe) have no sidebar or top bar chrome. */
 html[data-admin-embed] .admin-main {
   margin-left: 0 !important;
-  padding-top: 24px !important;
+  padding: 28px 32px 48px !important;
 }
 
 /* ---------- Mobile drawer ---------- */
@@ -545,7 +584,7 @@ html[data-admin-embed] .admin-main {
    */
   body.admin-collapsed .admin-sidebar {
     width: var(--admin-sidebar-width);
-    padding-inline: 8px;
+    padding-inline: 12px;
     overflow: hidden;
   }
 
@@ -560,7 +599,7 @@ html[data-admin-embed] .admin-main {
     opacity: 1;
   }
 
-  body.admin-collapsed .admin-sidebar-scroll > .admin-nav-group:first-child {
+  body.admin-collapsed .admin-sidebar-scroll .admin-nav-section:first-child .admin-nav-group {
     margin-top: 4px;
   }
 
@@ -594,6 +633,10 @@ html[data-admin-embed] .admin-main {
   .admin-main,
   .admin-shell-body {
     margin-left: 0 !important;
+  }
+
+  html[data-admin-embed] .admin-main {
+    padding: 24px 24px 40px !important;
   }
 }
 
