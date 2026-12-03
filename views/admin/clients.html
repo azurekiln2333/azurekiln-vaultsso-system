@@ -7,14 +7,20 @@
   <title data-i18n="apps.page.title">VaultSSO | OAuth2 Applications</title>
   <link rel="stylesheet" href="/css/vaultsso-utilities.css">
   <link rel="stylesheet" href="/css/vaultsso-base.css?v=20261025-icon-font-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261021-admin-flat-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261021-admin-flat-1">
-  <script src="/js/shared/admin-shell.js?v=20260928-js-1" defer></script>
+  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261204-admin-ux-1">
+  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261204-admin-ux-1">
+  <script src="/js/shared/admin-shell.js?v=20261204-shell-1" defer></script>
   <script src="/js/shared/icon-font.js?v=20261025-icon-font-1" defer></script>
 </head>
 <body class="vaultsso-page-surface min-h-screen text-ink">
   <div class="admin-main mx-auto max-w-7xl px-6 py-6">
-    <div class="napi-page-header"><p class="napi-page-desc admin-page-desc" data-i18n="apps.hero.description">你可以在这里创建、编辑、删除并检索 OAuth2 客户端。</p></div>
+    <div class="napi-page-header">
+      <div class="admin-page-heading">
+        <p class="admin-page-eyebrow">OAUTH2 管理</p>
+        <h1 class="admin-page-title" data-i18n="apps.hero.title">OAuth2 应用管理</h1>
+        <p class="napi-page-desc admin-page-desc" data-i18n="apps.hero.description">你可以在这里创建、编辑、删除并检索 OAuth2 客户端。</p>
+      </div>
+    </div>
 
     <section class="admin-stat-grid mb-4">
       <article class="admin-stat">
@@ -176,7 +182,7 @@
     </article>
   </template>
 
-  <script src="/js/shared/i18n.js?v=20261124-carrier-phone-1"></script>
+  <script src="/js/shared/i18n.js?v=20261204-admin-groups-1"></script>
   <script src="/js/pages/admin/clients.js?v=20260928-js-1"></script>
 </body>
 </html>
