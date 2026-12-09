@@ -1,111 +1,123 @@
 /*
- * Admin shell layout (sidebar + top bar), owned by sso-shell.
- * Page-content styling lives in vaultsso-admin-pages.css (owned by sso-admin).
- * Radii reference the md3 tokens defined in vaultsso-base.css.
+ * VaultSSO Control Plane v2 — Admin Shell & Design Tokens
+ * Full-height Obsidian command rail + floating frosted command topbar + flat architectural canvas.
+ * Scoped to admin documents (html[data-admin-shell], html[data-admin-page]) so public pages stay untouched.
  */
 
-:root {
-  --surface-page: #f3f5f8;
+html[data-admin-shell],
+html[data-admin-page] {
+  --surface-page: #f4f6fb;
   --surface-card: #ffffff;
-  --surface-subtle: #f7f8fa;
-  --surface-selected: rgba(34, 91, 189, 0.1);
-  --text-strong: #172236;
-  --text-body: #344157;
-  --text-muted: #5f6d82;
-  --text-faint: #778398;
-  --accent: #1d4f91;
-  --accent-strong: #17427b;
-  --accent-bright: #235db6;
-  --accent-soft: #eaf1fb;
-  --line: #dce2eb;
-  --line-soft: #e9edf2;
-  --admin-sidebar-bg: #172236;
-  --admin-sidebar-hover: #223149;
-  --admin-sidebar-active: #293c59;
-  --admin-sidebar-label: #c0cad8;
-  --admin-sidebar-caption: #a5b1c3;
-  --admin-sidebar-mark: #8ab2ff;
-  --admin-sidebar-width: 248px;
-  --admin-sidebar-width-collapsed: 72px;
-  --admin-topbar-height: 64px;
-  --admin-motion: var(--motion, 160ms cubic-bezier(0.33, 1, 0.68, 1));
+  --surface-subtle: #f8fafc;
+  --surface-muted: #eef2f7;
+  --surface-hover: rgba(37, 99, 235, 0.055);
+  --surface-selected: rgba(37, 99, 235, 0.11);
+
+  --text-strong: #0f172a;
+  --text-body: #334155;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
+
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-bright: #3b82f6;
+  --accent-soft: #eff6ff;
+  --accent-border: #bfdbfe;
+  --accent-contrast: #ffffff;
+  --accent-ring: rgba(37, 99, 235, 0.18);
+
+  --success: #047857;
+  --success-soft: #ecfdf5;
+  --success-border: #a7f3d0;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --warning-border: #fde68a;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+
+  --line: #e2e8f0;
+  --line-soft: #eef2f6;
+  --line-strong: #cbd5e1;
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-full: 9999px;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px -12px rgba(15, 23, 42, 0.09);
+  --shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.06), 0 12px 28px -12px rgba(37, 99, 235, 0.14);
+  --shadow-pop: 0 20px 44px -12px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(15, 23, 42, 0.06);
+
+  /* Obsidian Rail */
+  --admin-rail-bg: #0b1120;
+  --admin-rail-bg-end: #0f172a;
+  --admin-rail-border: rgba(255, 255, 255, 0.08);
+  --admin-rail-hover: rgba(148, 163, 184, 0.11);
+  --admin-rail-active-bg: linear-gradient(135deg, rgba(59, 130, 246, 0.24) 0%, rgba(99, 102, 241, 0.14) 100%);
+  --admin-rail-active-border: rgba(96, 165, 250, 0.34);
+  --admin-rail-text: #94a3b8;
+  --admin-rail-text-hover: #f1f5f9;
+  --admin-rail-text-active: #ffffff;
+  --admin-rail-caption: #64748b;
+  --admin-rail-glow: #60a5fa;
+
+  --admin-sidebar-width: 264px;
+  --admin-sidebar-width-collapsed: 78px;
+  --admin-topbar-height: 60px;
+  --admin-motion: 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ---------- Flat admin surfaces ----------
- * The shared `.vaultsso-page-surface` mesh is a public-page treatment. Admin uses
- * the neutral page token instead, painted explicitly on BOTH documents: the shell
- * (data-admin-shell) and every embedded content page (data-admin-page). Both
- * attributes exist at parse time, so there is no first-paint flash.
- *
- * This re-declares rather than removes the shared class on purpose: an unspecified
- * body would be transparent, and the gradient would then leak through the
- * transparent iframe. `background-image: none` is explicit so the mesh cannot
- * return via a later partial edit.
- *
- * Scoped here because vaultsso-admin.css is loaded by admin documents only;
- * the public `.vaultsso-page-surface` consumer (views/docs/api.html) is untouched.
- */
+html[data-admin-shell] *,
+html[data-admin-page] * {
+  box-sizing: border-box;
+}
+
+/* Explicit flat neutral paint on BOTH shell and embedded page (no gradient leak). */
 html[data-admin-shell] body.vaultsso-page-surface,
 html[data-admin-page] body.vaultsso-page-surface {
-  background: var(--surface-page, #f8f9fb);
+  background: var(--surface-page);
   background-image: none;
+  color: var(--text-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* ---------- Top bar ---------- */
+/* ---------- Full-Height Obsidian Command Sidebar ---------- */
 
-.admin-topbar {
+.admin-sidebar {
   position: fixed;
-  inset: 0 0 auto 0;
-  z-index: 40;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  width: var(--admin-sidebar-width);
+  padding: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--admin-rail-border);
+  background: linear-gradient(180deg, var(--admin-rail-bg) 0%, var(--admin-rail-bg-end) 100%);
+  color: var(--admin-rail-text);
+  transition: width var(--admin-motion), transform var(--admin-motion);
+}
+
+.admin-sidebar-brand {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4, 16px);
+  gap: 10px;
   height: var(--admin-topbar-height);
-  padding: 0 24px;
-  border-bottom: 1px solid var(--line-soft, rgba(18, 32, 51, 0.08));
-  background: var(--surface-card, #ffffff);
-}
-
-.admin-topbar-start {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 16px;
-}
-
-.admin-topbar-end {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 8px;
-}
-
-.admin-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  border: 1px solid var(--line-soft, rgba(18, 32, 51, 0.08));
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted, rgba(18, 32, 51, 0.6));
-  cursor: pointer;
-  transition: color var(--admin-motion), border-color var(--admin-motion), background-color var(--admin-motion);
-}
-
-.admin-icon-btn:hover {
-  color: var(--accent-bright, #0b57d0);
-  border-color: var(--line, rgba(18, 32, 51, 0.14));
-  background: var(--surface-hover, rgba(11, 87, 208, 0.06));
+  padding: 0 18px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--admin-rail-border);
 }
 
 .admin-brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   min-width: 0;
   text-decoration: none;
 }
@@ -114,66 +126,438 @@ html[data-admin-page] body.vaultsso-page-surface {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
-  border-radius: 9px;
-  background: #1d4f91;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3b82f6 0%, #4f46e5 100%);
+  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   color: #ffffff;
-  font-weight: 900;
-  font-size: 16px;
+}
+
+.admin-brand-logo .material-symbols-outlined {
+  font-size: 19px;
 }
 
 .admin-brand-text {
   display: flex;
   flex-direction: column;
-  line-height: 1.2;
-  color: var(--text-strong, #122033);
-  font-weight: 800;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.admin-brand-name {
+  color: #f8fafc;
+  font-family: 'Manrope', sans-serif;
   font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
   white-space: nowrap;
 }
 
 .admin-brand-sub {
+  margin-top: 2px;
+  color: #94a3b8;
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-muted, rgba(18, 32, 51, 0.5));
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
-/* The current page name appears exactly once, as the breadcrumb tail in the top bar. */
+.admin-brand-badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #93c5fd;
+  font-family: 'Manrope', sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.admin-sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 12px 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+.admin-nav-section + .admin-nav-section {
+  margin-top: 20px;
+}
+
+.admin-nav-group {
+  margin: 0 10px 8px;
+  color: var(--admin-rail-caption);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: opacity var(--admin-motion), max-height var(--admin-motion), margin var(--admin-motion);
+}
+
+.admin-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 40px;
+  margin-bottom: 3px;
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--admin-rail-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--admin-motion),
+    border-color var(--admin-motion),
+    color var(--admin-motion),
+    box-shadow var(--admin-motion);
+}
+
+.admin-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 7px;
+  background: transparent;
+  transition: background-color var(--admin-motion), color var(--admin-motion);
+}
+
+.admin-nav-icon .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.admin-nav-item:hover,
+.admin-nav-item:focus-visible {
+  background: var(--admin-rail-hover);
+  color: var(--admin-rail-text-hover);
+}
+
+.admin-nav-item:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.admin-nav-item.active {
+  border-color: var(--admin-rail-active-border);
+  background: var(--admin-rail-active-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px -4px rgba(15, 23, 42, 0.45);
+  color: var(--admin-rail-text-active);
+}
+
+.admin-nav-item.active::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: -1px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--admin-rail-glow);
+  box-shadow: 0 0 10px rgba(96, 165, 250, 0.8);
+  content: '';
+}
+
+.admin-nav-item.active .admin-nav-icon {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+.admin-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  transition: opacity var(--admin-motion);
+}
+
+.admin-sidebar-footer {
+  flex-shrink: 0;
+  padding: 12px;
+  border-top: 1px solid var(--admin-rail-border);
+  background: rgba(2, 6, 23, 0.28);
+}
+
+.admin-sidebar-portal {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--admin-motion), border-color var(--admin-motion), color var(--admin-motion);
+}
+
+.admin-sidebar-portal:hover {
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.admin-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+}
+
+.admin-portal-arrow {
+  margin-left: auto;
+  font-size: 16px;
+  color: #64748b;
+}
+
+/* ---------- Collapsed Icon Rail (Desktop) ---------- */
+
+body.admin-collapsed .admin-sidebar {
+  width: var(--admin-sidebar-width-collapsed);
+  overflow: visible;
+}
+
+body.admin-collapsed .admin-sidebar-brand {
+  justify-content: center;
+  padding: 0 12px;
+}
+
+body.admin-collapsed .admin-sidebar-brand .admin-brand-text,
+body.admin-collapsed .admin-brand-badge,
+body.admin-collapsed .admin-portal-arrow {
+  display: none;
+}
+
+body.admin-collapsed .admin-sidebar-scroll {
+  padding-inline: 10px;
+  overflow: visible;
+}
+
+body.admin-collapsed .admin-nav-section + .admin-nav-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--admin-rail-border);
+}
+
+body.admin-collapsed .admin-nav-group {
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+body.admin-collapsed .admin-nav-item {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+body.admin-collapsed .admin-sidebar-portal {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+body.admin-collapsed .admin-sidebar-portal .admin-nav-label {
+  display: none;
+}
+
+body.admin-collapsed .admin-nav-item .admin-nav-label {
+  position: absolute;
+  left: calc(100% + 12px);
+  z-index: 60;
+  width: auto;
+  min-width: max-content;
+  max-width: 220px;
+  margin: 0;
+  padding: 7px 11px;
+  overflow: visible;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: #0f172a;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.4);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+body.admin-collapsed .admin-nav-item:hover .admin-nav-label,
+body.admin-collapsed .admin-nav-item:focus-visible .admin-nav-label {
+  opacity: 1;
+}
+
+/* ---------- Floating Frosted Command Topbar ---------- */
+
+.admin-topbar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: var(--admin-sidebar-width);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: var(--admin-topbar-height);
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: left var(--admin-motion);
+}
+
+body.admin-collapsed .admin-topbar {
+  left: var(--admin-sidebar-width-collapsed);
+}
+
+.admin-topbar-start {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+
+.admin-topbar-end {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 10px;
+}
+
+.admin-topbar-brand {
+  display: none;
+}
+
+.admin-topbar-brand .admin-brand-name {
+  color: var(--text-strong);
+}
+
+.admin-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-card);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--admin-motion), border-color var(--admin-motion), background-color var(--admin-motion);
+}
+
+.admin-icon-btn .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.admin-icon-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-subtle);
+  color: var(--text-strong);
+}
+
+.admin-icon-btn:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* Breadcrumb */
 .admin-breadcrumb {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 8px;
-  padding-left: 16px;
-  border-left: 1px solid var(--line, rgba(18, 32, 51, 0.12));
-  font-size: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  font-size: 13px;
 }
 
 .admin-breadcrumb-section {
   flex: 0 0 auto;
-  color: var(--text-muted, rgba(18, 32, 51, 0.62));
+  color: var(--text-muted);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .admin-breadcrumb-sep {
   flex: 0 0 auto;
-  color: rgba(18, 32, 51, 0.28);
+  color: var(--line-strong);
+  font-weight: 400;
 }
 
 .admin-breadcrumb-current {
   min-width: 0;
   overflow: hidden;
-  color: rgba(18, 32, 51, 0.7);
-  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* ---------- Account dropdown ---------- */
+/* Compact Segmented Language Switcher */
+.admin-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+}
 
+.admin-lang-switch button {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--admin-motion), color var(--admin-motion), box-shadow var(--admin-motion);
+}
+
+.admin-lang-switch button:hover {
+  color: var(--text-strong);
+}
+
+.admin-lang-switch button.active {
+  background: var(--surface-card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+  color: var(--accent);
+}
+
+/* Account Dropdown */
 .admin-account {
   position: relative;
 }
@@ -181,38 +565,41 @@ html[data-admin-page] body.vaultsso-page-surface {
 .admin-account-trigger {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2, 8px);
-  max-width: 220px;
-  padding: 4px 8px 4px 4px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted, rgba(18, 32, 51, 0.7));
+  gap: 8px;
+  max-width: 210px;
+  height: 38px;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-card);
+  color: var(--text-strong);
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color var(--admin-motion), border-color var(--admin-motion), color var(--admin-motion);
+  transition: border-color var(--admin-motion), background-color var(--admin-motion), box-shadow var(--admin-motion);
 }
 
 .admin-account-trigger:hover,
 .admin-account-trigger[aria-expanded="true"] {
-  border-color: var(--line, rgba(18, 32, 51, 0.14));
-  background: var(--surface-hover, rgba(11, 87, 208, 0.06));
-  color: var(--accent-bright, #0b57d0);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .admin-account-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   overflow: hidden;
-  border-radius: var(--radius-full);
-  background: linear-gradient(135deg, #003d9b, #0b57d0);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: #ffffff;
-  font-size: 13px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -220,6 +607,11 @@ html[data-admin-page] body.vaultsso-page-surface {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.admin-account-info {
+  display: flex;
+  min-width: 0;
 }
 
 .admin-account-name {
@@ -230,8 +622,9 @@ html[data-admin-page] body.vaultsso-page-surface {
 }
 
 .admin-account-caret {
-  font-size: 18px;
-  transition: transform 0.15s ease;
+  font-size: 17px;
+  color: var(--text-muted);
+  transition: transform 150ms ease;
 }
 
 .admin-account-trigger[aria-expanded="true"] .admin-account-caret {
@@ -242,24 +635,27 @@ html[data-admin-page] body.vaultsso-page-surface {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 50;
-  min-width: 220px;
+  z-index: 60;
+  min-width: 236px;
   padding: 6px;
-  border: 1px solid var(--line, rgba(18, 32, 51, 0.1));
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--surface-card, #ffffff);
-  box-shadow: var(--shadow-pop, 0 16px 36px rgba(10, 16, 28, 0.14));
+  background: var(--surface-card);
+  box-shadow: var(--shadow-pop);
 }
 
 .admin-account-meta {
-  padding: 8px 10px 10px;
-  border-bottom: 1px solid var(--line-soft, rgba(18, 32, 51, 0.08));
+  padding: 10px 12px;
   margin-bottom: 6px;
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-soft);
 }
 
 .admin-account-meta-name {
+  margin: 0;
   overflow: hidden;
-  color: var(--text-strong, #122033);
+  color: var(--text-strong);
   font-size: 13px;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -267,10 +663,10 @@ html[data-admin-page] body.vaultsso-page-surface {
 }
 
 .admin-account-meta-email {
+  margin: 2px 0 0;
   overflow: hidden;
-  margin-top: 2px;
-  color: var(--text-faint, rgba(18, 32, 51, 0.5));
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -278,10 +674,10 @@ html[data-admin-page] body.vaultsso-page-surface {
 .admin-account-item {
   display: flex;
   align-items: center;
-  gap: var(--space-2, 8px);
+  gap: 9px;
   padding: 9px 10px;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted, rgba(18, 32, 51, 0.7));
+  border-radius: 8px;
+  color: var(--text-body);
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
@@ -289,210 +685,28 @@ html[data-admin-page] body.vaultsso-page-surface {
 }
 
 .admin-account-item:hover {
-  background: var(--surface-hover, rgba(11, 87, 208, 0.07));
-  color: var(--accent-bright, #0b57d0);
+  background: var(--surface-subtle);
+  color: var(--accent);
+}
+
+.admin-account-item-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .admin-account-item .material-symbols-outlined {
   font-size: 18px;
 }
 
-/* ---------- Sidebar ---------- */
-
-.admin-sidebar {
-  position: fixed;
-  top: var(--admin-topbar-height);
-  bottom: 0;
-  left: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  width: var(--admin-sidebar-width);
-  padding: 18px 10px;
-  overflow: hidden;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  background: var(--admin-sidebar-bg);
-  transition: width var(--admin-motion), padding var(--admin-motion), transform var(--admin-motion);
-}
-
-.admin-sidebar-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-}
-
-.admin-nav-group {
-  margin: 24px 12px 8px;
-  color: var(--admin-sidebar-caption);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: opacity var(--admin-motion), max-height var(--admin-motion), margin var(--admin-motion);
-}
-
-.admin-sidebar-scroll > .admin-nav-section:first-child .admin-nav-group {
-  margin-top: 4px;
-}
-
-.admin-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  margin-bottom: 4px;
-  padding: 9px 12px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  color: var(--admin-sidebar-label);
-  font-size: 13.5px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color var(--admin-motion),
-    border-color var(--admin-motion),
-    color var(--admin-motion),
-    padding var(--admin-motion);
-}
-
-.admin-nav-item:hover,
-.admin-nav-item:focus-visible {
-  background: var(--admin-sidebar-hover);
-  color: #ffffff;
-}
-
-.admin-nav-item:focus-visible {
-  outline: 2px solid #a8c5ff;
-  outline-offset: 2px;
-}
-
-.admin-nav-item.active {
-  position: relative;
-  border-color: rgba(255, 255, 255, 0.08);
-  background: var(--admin-sidebar-active);
-  color: #ffffff;
-}
-
-.admin-nav-item.active::before {
-  position: absolute;
-  inset: 9px auto 9px 0;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--admin-sidebar-mark);
-  content: '';
-}
-
-.admin-nav-item.active:hover {
-  background: var(--admin-sidebar-active);
-  color: #ffffff;
-}
-
-.admin-nav-item .material-symbols-outlined {
-  flex: 0 0 auto;
-  font-size: 20px;
-}
-
-.admin-nav-label {
-  min-width: 0;
-  overflow: hidden;
-  opacity: 1;
-  transition: opacity var(--admin-motion);
-}
-
-/* Collapsed icon rail: width shrinks and the copy fades instead of unmounting. */
-body.admin-collapsed .admin-sidebar {
-  width: var(--admin-sidebar-width-collapsed);
-  padding-inline: 8px;
-  /* Let the collapsed tooltips escape the rail. */
-  overflow: visible;
-}
-
-body.admin-collapsed .admin-sidebar-scroll {
-  /*
-   * A scroll container always clips absolutely positioned children, so the
-   * rail drops scrolling while collapsed and lets the tooltips escape.
-   */
-  overflow: visible;
-}
-
-body.admin-collapsed .admin-nav-group {
-  max-height: 0;
-  margin-block: 0;
-  overflow: hidden;
-  opacity: 0;
-}
-
-body.admin-collapsed .admin-sidebar-scroll .admin-nav-section:first-child .admin-nav-group {
-  margin-top: 0;
-}
-
-body.admin-collapsed .admin-nav-item {
-  position: relative;
-  justify-content: center;
-  padding-inline: 0;
-}
-
-/*
- * Collapsed rail: the label collapses out of the flow but is re-used as a
- * hover/focus tooltip, so the icon rail stays usable without shifting icons.
- */
-body.admin-collapsed .admin-nav-item .admin-nav-label {
-  position: absolute;
-  left: calc(100% + 10px);
-  z-index: 60;
-  /*
-   * The rail is a shrink-to-fit flex context, so `max-content` still resolves
-   * to the rail width. A min-width + no-wrap gives the tooltip its natural size.
-   */
-  width: auto;
-  min-width: max-content;
-  max-width: 200px;
-  max-height: none;
-  margin: 0;
-  padding: 6px 10px;
-  overflow: visible;
-  border-radius: var(--radius-xs);
-  background: #0f1725;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-body.admin-collapsed .admin-nav-item:hover .admin-nav-label,
-body.admin-collapsed .admin-nav-item:focus-visible .admin-nav-label {
-  opacity: 1;
-}
-
-/* ---------- Page mode (standalone admin page) ---------- */
+/* ---------- Workspace Layout (Standalone & Shell Iframe) ---------- */
 
 .admin-main {
   min-height: 100vh;
-  /* Fill the whole area right of the sidebar; utility classes must not cap it. */
   max-width: none !important;
-  padding: calc(var(--admin-topbar-height) + 28px) 36px 48px !important;
-}
-
-@media (max-width: 640px) {
-  /* Tighter page inset on narrow screens; keeps the 4px spacing scale. */
-  .admin-main {
-    padding: calc(var(--admin-topbar-height) + 24px) 16px 32px !important;
-  }
-
-  html[data-admin-embed] .admin-main {
-    padding: 24px 16px 32px !important;
-  }
+  padding: calc(var(--admin-topbar-height) + 28px) 32px 56px !important;
 }
 
 @media (min-width: 1024px) {
-  /* !important wins over utility classes like mx-auto injected later by the Tailwind CDN. */
   body:not(.admin-collapsed) .admin-main {
     margin-left: var(--admin-sidebar-width) !important;
   }
@@ -501,8 +715,6 @@ body.admin-collapsed .admin-nav-item:focus-visible .admin-nav-label {
     margin-left: var(--admin-sidebar-width-collapsed) !important;
   }
 }
-
-/* ---------- Shell mode (iframe host) ---------- */
 
 .admin-shell {
   min-height: 100vh;
@@ -535,33 +747,26 @@ body.admin-collapsed .admin-shell-body {
   width: 100%;
   height: 100%;
   border: 0;
-  /* Explicit neutral paint: the frame is transparent until the embedded document
-     paints, and the shell body behind it must not show through as a gradient. */
-  background: var(--surface-page, #f8f9fb);
+  background: var(--surface-page);
 }
 
-/* Embedded pages (inside the shell iframe) have no sidebar or top bar chrome. */
 html[data-admin-embed] .admin-main {
   margin-left: 0 !important;
-  padding: 28px 32px 48px !important;
+  padding: 28px 32px 56px !important;
 }
 
-/* ---------- Mobile drawer ---------- */
+/* ---------- Mobile Drawer & Responsive Shell ---------- */
 
 .admin-overlay {
   position: fixed;
   inset: 0;
-  /* Below the sidebar (z-index 30) so the open drawer stays clickable. */
-  z-index: 25;
-  background: rgba(10, 16, 28, 0.4);
+  z-index: 50;
+  background: rgba(2, 6, 23, 0.56);
+  backdrop-filter: blur(3px);
   opacity: 1;
   transition: opacity var(--admin-motion);
 }
 
-/*
- * Scoped: only the shell's own two toggle targets. The global `.hidden`
- * belongs to the Tailwind utilities, so it must not be overridden here.
- */
 .admin-account-menu.hidden,
 .admin-overlay.hidden {
   display: none;
@@ -574,38 +779,73 @@ html[data-admin-embed] .admin-main {
 }
 
 @media (max-width: 1023.98px) {
+  .admin-topbar {
+    left: 0;
+    padding: 0 16px;
+  }
+
+  body.admin-collapsed .admin-topbar {
+    left: 0;
+  }
+
+  .admin-topbar-brand {
+    display: inline-flex;
+  }
+
   .admin-breadcrumb {
     display: none;
   }
 
-  /*
-   * Below the drawer breakpoint the sidebar is always the full navigation list,
-   * so the collapsed icon-rail rules must not leak into the mobile drawer.
-   */
+  /* Drawer is always full-width on mobile regardless of desktop collapse preference. */
+  .admin-sidebar,
   body.admin-collapsed .admin-sidebar {
-    width: var(--admin-sidebar-width);
-    padding-inline: 12px;
+    width: 276px;
+    max-width: 84vw;
     overflow: hidden;
+    transform: translateX(-100%);
+    z-index: 55;
+  }
+
+  .admin-sidebar.open,
+  body.admin-collapsed .admin-sidebar.open {
+    transform: translateX(0);
+    box-shadow: 0 24px 64px rgba(2, 6, 23, 0.55);
+  }
+
+  body.admin-collapsed .admin-sidebar-brand {
+    justify-content: space-between;
+    padding: 0 18px;
+  }
+
+  body.admin-collapsed .admin-sidebar-brand .admin-brand-text,
+  body.admin-collapsed .admin-brand-badge,
+  body.admin-collapsed .admin-portal-arrow,
+  body.admin-collapsed .admin-sidebar-portal .admin-nav-label {
+    display: flex;
   }
 
   body.admin-collapsed .admin-sidebar-scroll {
+    padding: 18px 12px 14px;
     overflow-y: auto;
     overflow-x: hidden;
   }
 
+  body.admin-collapsed .admin-nav-section + .admin-nav-section {
+    margin-top: 20px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
   body.admin-collapsed .admin-nav-group {
     max-height: none;
-    margin: 20px 10px 8px;
+    margin: 0 10px 8px;
     opacity: 1;
   }
 
-  body.admin-collapsed .admin-sidebar-scroll .admin-nav-section:first-child .admin-nav-group {
-    margin-top: 4px;
-  }
-
-  body.admin-collapsed .admin-nav-item {
+  body.admin-collapsed .admin-nav-item,
+  body.admin-collapsed .admin-sidebar-portal {
     justify-content: flex-start;
-    padding-inline: 10px;
+    padding-inline: 11px;
   }
 
   body.admin-collapsed .admin-nav-item .admin-nav-label {
@@ -615,44 +855,72 @@ html[data-admin-embed] .admin-main {
     max-width: none;
     padding: 0;
     margin: 0;
+    border: 0;
     background: transparent;
+    box-shadow: none;
     color: inherit;
     overflow: hidden;
     opacity: 1;
   }
 
-  .admin-sidebar {
-    transform: translateX(-100%);
-  }
-
-  .admin-sidebar.open {
-    transform: none;
-    box-shadow: 0 18px 44px rgba(10, 16, 28, 0.22);
-  }
-
   .admin-main,
-  .admin-shell-body {
+  .admin-shell-body,
+  body.admin-collapsed .admin-shell-body {
     margin-left: 0 !important;
   }
 
   html[data-admin-embed] .admin-main {
-    padding: 24px 24px 40px !important;
+    padding: 22px 20px 44px !important;
   }
 }
 
 @media (max-width: 640px) {
-  .admin-account-name {
+  .admin-topbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .admin-topbar-start,
+  .admin-topbar-end {
+    gap: 6px;
+  }
+
+  .admin-account-info,
+  .admin-brand-sub {
     display: none;
   }
 
-  .admin-brand-sub {
+  .admin-account-trigger {
+    padding: 3px 6px 3px 3px;
+    gap: 4px;
+  }
+
+  .admin-lang-switch button {
+    min-width: 24px;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+
+  .admin-main {
+    padding: calc(var(--admin-topbar-height) + 20px) 14px 36px !important;
+  }
+
+  html[data-admin-embed] .admin-main {
+    padding: 18px 14px 36px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .admin-topbar-brand .admin-brand-text {
     display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .admin-sidebar,
+  .admin-topbar,
   .admin-nav-item,
+  .admin-nav-icon,
   .admin-nav-label,
   .admin-nav-group,
   .admin-shell-body,

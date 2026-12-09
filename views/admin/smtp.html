@@ -7,49 +7,51 @@
   <title>VaultSSO | 发件设置</title>
   <link rel="stylesheet" href="/css/vaultsso-utilities.css">
   <link rel="stylesheet" href="/css/vaultsso-base.css?v=20261025-icon-font-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261204-admin-ux-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261204-admin-ux-1">
+  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261209-admin-v2-1">
+  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261209-admin-v2-1">
   <script src="/js/shared/i18n.js?v=20261204-admin-groups-1"></script>
-  <script src="/js/shared/admin-shell.js?v=20261204-shell-1" defer></script>
+  <script src="/js/shared/admin-shell.js?v=20261209-admin-v2-1" defer></script>
   <script src="/js/shared/icon-font.js?v=20261025-icon-font-1" defer></script>
 </head>
 <body class="vaultsso-page-surface min-h-screen text-ink">
   <div class="admin-main mx-auto max-w-7xl px-6 py-6">
-    <div class="napi-page-header">
+    <header class="napi-page-header">
       <div class="admin-page-heading">
-        <p class="admin-page-eyebrow">接入与安全 / 邮件</p>
-        <h1 class="admin-page-title">邮件投递</h1>
-        <p class="napi-page-desc admin-page-desc">配置验证码邮件的 SMTP 服务。443 / 465 端口使用隐式 TLS，其余端口使用 STARTTLS。</p>
+        <p class="admin-page-eyebrow">接入与安全 / 邮件服务</p>
+        <h1 class="admin-page-title">SMTP 邮件投递</h1>
+        <p class="napi-page-desc admin-page-desc">配置用于验证码与安全告警的 SMTP 通道。443 / 465 端口自动启用隐式 TLS，其余端口使用 STARTTLS。</p>
       </div>
-      <button class="napi-btn napi-btn-primary" form="smtpForm" id="saveBtn" type="submit"><span class="material-symbols-outlined">save</span>保存设置</button>
-    </div>
+      <div class="admin-header-actions">
+        <button class="napi-btn napi-btn-primary" form="smtpForm" id="saveBtn" type="submit"><span class="material-symbols-outlined">save</span>保存发件配置</button>
+      </div>
+    </header>
 
     <div class="admin-status admin-status-info mb-4" id="statusBar">正在加载发件设置...</div>
 
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <section class="lg:col-span-2">
         <article class="napi-panel">
           <div class="napi-panel-head">
             <div>
-              <h2 class="napi-panel-title">SMTP 配置</h2>
-              <p class="napi-panel-desc">服务器地址与身份凭据，保存后立即用于发送验证码邮件。</p>
+              <h2 class="napi-panel-title"><span class="material-symbols-outlined">dns</span>SMTP 服务器与凭据</h2>
+              <p class="napi-panel-desc">保存后立即用于验证码与异常登录通知，重启后持续保留。</p>
             </div>
-            <span class="material-symbols-outlined admin-panel-icon">settings</span>
+            <span class="napi-badge napi-badge-accent">TLS / STARTTLS</span>
           </div>
           <div class="napi-panel-body">
             <form id="smtpForm">
               <div class="admin-form-grid">
                 <label class="napi-field admin-span-2">
                   <span class="napi-label">SMTP 主机</span>
-                  <input class="napi-input" id="hostInput" placeholder="mail.smtp2go.com" type="text">
+                  <input class="napi-input admin-mono" id="hostInput" placeholder="mail.smtp2go.com" type="text">
                 </label>
                 <label class="napi-field">
                   <span class="napi-label">端口</span>
-                  <input class="napi-input" id="portInput" placeholder="443" type="number" min="1" max="65535">
+                  <input class="napi-input admin-mono" id="portInput" placeholder="443" type="number" min="1" max="65535">
                 </label>
                 <label class="napi-field">
                   <span class="napi-label">用户名</span>
-                  <input class="napi-input" id="userInput" autocomplete="off" type="text">
+                  <input class="napi-input admin-mono" id="userInput" autocomplete="off" type="text">
                 </label>
                 <label class="napi-field admin-span-2">
                   <span class="napi-label">发件地址（MAIL_FROM）</span>
@@ -57,7 +59,7 @@
                 </label>
                 <label class="napi-field admin-span-3">
                   <span class="napi-label">SMTP 密码</span>
-                  <input class="napi-input" id="passwordInput" autocomplete="new-password" placeholder="留空表示不修改已保存的密码" type="password">
+                  <input class="napi-input admin-mono" id="passwordInput" autocomplete="new-password" placeholder="留空表示不修改已保存的密码" type="password">
                   <span class="napi-hint" id="passwordHint"></span>
                 </label>
               </div>
@@ -74,10 +76,23 @@
         <article class="napi-panel">
           <div class="napi-panel-head">
             <div>
-              <h2 class="napi-panel-title">发送测试邮件</h2>
-              <p class="napi-panel-desc">保存后向任意邮箱发信，确认配置可用。</p>
+              <h2 class="napi-panel-title"><span class="material-symbols-outlined">monitoring</span>当前生效状态</h2>
+              <p class="napi-panel-desc">服务端当前加载的邮件通道摘要。</p>
             </div>
-            <span class="material-symbols-outlined admin-panel-icon">send</span>
+          </div>
+          <div class="napi-panel-body admin-state-list">
+            <div class="napi-setting-row"><span class="napi-setting-label">主机</span><span class="napi-setting-value admin-mono" id="stateHost">-</span></div>
+            <div class="napi-setting-row"><span class="napi-setting-label">用户名</span><span class="napi-setting-value admin-mono" id="stateUser">-</span></div>
+            <div class="napi-setting-row"><span class="napi-setting-label">密码</span><span class="napi-setting-value" id="statePassword">-</span></div>
+          </div>
+        </article>
+
+        <article class="napi-panel">
+          <div class="napi-panel-head">
+            <div>
+              <h2 class="napi-panel-title"><span class="material-symbols-outlined">send</span>连通性测试</h2>
+              <p class="napi-panel-desc">向指定邮箱发送测试邮件，验证配置与网络连通。</p>
+            </div>
           </div>
           <div class="napi-panel-body">
             <label class="napi-field">
@@ -85,18 +100,6 @@
               <input class="napi-input" id="testToInput" placeholder="you@example.com" type="email">
             </label>
             <button class="napi-btn napi-btn-secondary admin-btn-block mt-3" id="testBtn" type="button"><span class="material-symbols-outlined">forward_to_inbox</span>发送测试邮件</button>
-          </div>
-        </article>
-
-        <article class="napi-panel">
-          <div class="napi-panel-head">
-            <h2 class="napi-panel-title">当前状态</h2>
-            <span class="material-symbols-outlined admin-panel-icon">info</span>
-          </div>
-          <div class="napi-panel-body admin-state-list">
-            <div class="napi-setting-row"><span class="napi-setting-label">主机</span><span class="napi-setting-value" id="stateHost">-</span></div>
-            <div class="napi-setting-row"><span class="napi-setting-label">用户名</span><span class="napi-setting-value" id="stateUser">-</span></div>
-            <div class="napi-setting-row"><span class="napi-setting-label">密码</span><span class="napi-setting-value" id="statePassword">-</span></div>
           </div>
         </article>
       </section>

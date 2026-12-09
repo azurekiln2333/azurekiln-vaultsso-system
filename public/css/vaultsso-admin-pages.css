@@ -1,126 +1,976 @@
 /*
- * 管理后台页面内容区样式（new-api 风格内容区布局）。
- * 外壳（侧边栏 / 顶栏 / iframe）由 vaultsso-admin.css 负责，本文件只管页面内容。
- * 公共组件基线（.napi-*）在 vaultsso-base.css，由 sso-lead 维护，本文件只做
- * 管理页特有的布局与状态补充，不重复定义同名组件样式。
- * 圆角只用 var(--radius-*)，配色只用 base.css 里的语义 token。
+ * VaultSSO Control Plane v2 — Admin Page Surfaces, Controls & Workbenches
+ * Completely replaces the legacy new-api look across all admin pages while preserving
+ * every DOM ID, data attribute, and JavaScript contract.
  */
 
-/* ---------- 页头：标题只在外壳顶栏出现，这里只留描述与主操作 ---------- */
+/* ---------- Global Page Rhythm & Control Overrides (Admin Scoped) ---------- */
 
-.admin-main {
-  --control-height: 44px;
-  --control-height-sm: 44px;
+html[data-admin-page] .admin-main {
+  --control-height: 38px;
+  --control-height-sm: 34px;
 }
 
-.admin-main .napi-btn {
-  min-height: 44px;
-  font-size: 14px;
-}
+/* ---------- Hero Page Header ---------- */
 
-.admin-main .napi-btn-sm {
-  min-height: 44px;
-  font-size: 13px;
-}
-
-.admin-main .napi-panel-title {
-  font-size: 16px;
-  letter-spacing: 0;
-}
-
-.admin-main .napi-panel-desc,
-.admin-main .napi-hint {
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.admin-main .napi-label,
-.admin-main .admin-cell-sub {
-  font-size: 13px;
-}
-
-.admin-main .napi-input,
-.admin-main .napi-select,
-.admin-main .napi-textarea {
-  font-size: 14px;
-}
-.admin-main > .napi-page-header {
+html[data-admin-page] .admin-main > .napi-page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
+  gap: 18px 24px;
   margin-bottom: 24px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid var(--line);
+  padding: 22px 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
+  box-shadow: var(--shadow-card);
 }
 
-.admin-page-heading {
+.admin-page-heading,
+.admin-page-head-copy {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .admin-page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
   margin: 0;
-  color: var(--accent);
+  padding: 3px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .admin-page-title {
-  margin: 0;
+  margin: 2px 0 0;
   color: var(--text-strong);
   font-family: 'Manrope', sans-serif;
-  font-size: clamp(25px, 2vw, 30px);
-  font-weight: 750;
+  font-size: clamp(24px, 2.2vw, 30px);
+  font-weight: 800;
   letter-spacing: -0.035em;
-  line-height: 1.2;
+  line-height: 1.18;
 }
 
 .admin-page-desc {
-  max-width: 760px;
+  max-width: 720px;
   margin: 0;
   color: var(--text-muted);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 13.5px;
+  line-height: 1.6;
 }
 
-.admin-page-head-copy {
+.admin-header-actions {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .admin-back-link {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
   width: fit-content;
-  color: var(--text-muted);
+  margin-bottom: 4px;
+  padding: 4px 10px 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--surface-card);
+  color: var(--text-body);
   font-size: 12px;
   font-weight: 600;
   text-decoration: none;
+  transition: border-color var(--admin-motion), color var(--admin-motion), background-color var(--admin-motion);
 }
 
 .admin-back-link:hover {
-  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
 .admin-back-link .material-symbols-outlined {
-  font-size: 16px;
+  font-size: 15px;
+}
+
+/* ---------- Elevated Cards & Panels ---------- */
+
+html[data-admin-page] .napi-panel,
+html[data-admin-page] .napi-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+html[data-admin-page] .napi-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line-soft);
+  background: linear-gradient(180deg, #ffffff 0%, #fafcff 100%);
+}
+
+html[data-admin-page] .napi-panel-body {
+  padding: 22px;
+}
+
+html[data-admin-page] .napi-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-strong);
+  font-family: 'Manrope', sans-serif;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+html[data-admin-page] .napi-panel-title .material-symbols-outlined {
+  font-size: 19px;
+  color: var(--accent);
+}
+
+html[data-admin-page] .napi-panel-desc {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+html[data-admin-page] .napi-section-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-family: 'Manrope', sans-serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.admin-panel-icon {
+  flex-shrink: 0;
+  font-size: 20px;
+  color: var(--accent);
+}
+
+.admin-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+/* ---------- Modern Buttons ---------- */
+
+html[data-admin-page] .napi-btn {
+  min-height: var(--control-height);
+  padding: 0 15px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  transition:
+    background-color var(--admin-motion),
+    border-color var(--admin-motion),
+    color var(--admin-motion),
+    box-shadow var(--admin-motion),
+    transform 100ms ease;
+}
+
+html[data-admin-page] .napi-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+html[data-admin-page] .napi-btn:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+html[data-admin-page] .napi-btn-primary {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+html[data-admin-page] .napi-btn-primary:hover:not(:disabled) {
+  border-color: #1e40af;
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%);
+  box-shadow: 0 4px 12px -2px rgba(37, 99, 235, 0.42);
+}
+
+html[data-admin-page] .napi-btn-secondary {
+  border-color: var(--line);
+  background: var(--surface-card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  color: var(--text-strong);
+}
+
+html[data-admin-page] .napi-btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+html[data-admin-page] .napi-btn-ghost {
+  color: var(--text-muted);
+}
+
+html[data-admin-page] .napi-btn-ghost:hover:not(:disabled) {
+  background: var(--surface-muted);
+  color: var(--text-strong);
+}
+
+html[data-admin-page] .napi-btn-danger {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+html[data-admin-page] .napi-btn-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #ffffff;
+}
+
+html[data-admin-page] .napi-btn-sm {
+  min-height: var(--control-height-sm);
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+html[data-admin-page] .napi-btn .material-symbols-outlined {
+  font-size: 17px;
+}
+
+/* ---------- Modern Inputs & Labels ---------- */
+
+html[data-admin-page] .napi-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+html[data-admin-page] .napi-field .napi-label {
+  margin-bottom: 0;
+}
+
+html[data-admin-page] .napi-hint {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+html[data-admin-page] .napi-input,
+html[data-admin-page] .napi-select,
+html[data-admin-page] .napi-textarea {
+  min-height: var(--control-height);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-card);
+  color: var(--text-strong);
+  font-size: 13.5px;
+  transition: border-color var(--admin-motion), box-shadow var(--admin-motion), background-color var(--admin-motion);
+}
+
+html[data-admin-page] .napi-select {
+  padding-right: 34px;
+}
+
+html[data-admin-page] .napi-input:hover:not(:disabled):not(:focus),
+html[data-admin-page] .napi-select:hover:not(:disabled):not(:focus),
+html[data-admin-page] .napi-textarea:hover:not(:disabled):not(:focus) {
+  border-color: var(--line-strong);
+}
+
+html[data-admin-page] .napi-input:focus,
+html[data-admin-page] .napi-select:focus,
+html[data-admin-page] .napi-textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+html[data-admin-page] .napi-textarea {
+  min-height: 92px;
+  line-height: 1.55;
+}
+
+/* ---------- Pill Badges ---------- */
+
+html[data-admin-page] .napi-badge,
+html[data-admin-page] .napi-chip {
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--text-body);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+html[data-admin-page] .napi-badge-accent {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+html[data-admin-page] .napi-badge-success {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+html[data-admin-page] .napi-badge-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+html[data-admin-page] .napi-badge-danger {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ---------- Custom Checkboxes & Real Pill Toggle Switches ---------- */
+
+html[data-admin-page] input[type="checkbox"].admin-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 18px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background-color: var(--surface-card);
+  background-image: none;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color var(--admin-motion), border-color var(--admin-motion), box-shadow var(--admin-motion);
+}
+
+html[data-admin-page] input[type="checkbox"].admin-checkbox::after {
+  width: 10px;
+  height: 10px;
+  background: #ffffff;
+  clip-path: polygon(14% 48%, 0 62%, 38% 100%, 100% 24%, 86% 10%, 38% 72%);
+  transform: scale(0);
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  content: '';
+}
+
+html[data-admin-page] input[type="checkbox"].admin-checkbox:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+html[data-admin-page] input[type="checkbox"].admin-checkbox:checked,
+html[data-admin-page] input[type="checkbox"].admin-checkbox:checked:hover,
+html[data-admin-page] input[type="checkbox"].admin-checkbox:checked:focus {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: none;
+}
+
+html[data-admin-page] input[type="checkbox"].admin-checkbox:checked::after {
+  transform: scale(1);
+}
+
+html[data-admin-page] input[type="checkbox"].admin-checkbox:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+html[data-admin-page] input[type="checkbox"].admin-checkbox:disabled {
+  opacity: 0.45;
+  background-color: var(--surface-muted);
+  cursor: not-allowed;
+}
+
+/* Toggle Switch inside .admin-toggle-row */
+.admin-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 15px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  cursor: pointer;
+  transition: border-color var(--admin-motion), background-color var(--admin-motion);
+}
+
+.admin-toggle-row:hover {
+  border-color: var(--line);
+  background: #f1f5fb;
+}
+
+.admin-toggle-row > span {
+  min-width: 0;
+}
+
+html[data-admin-page] .admin-toggle-row input[type="checkbox"].admin-checkbox {
+  display: block;
+  width: 44px;
+  height: 24px;
+  flex: 0 0 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background-color: #cbd5e1;
+  background-image: none;
+}
+
+html[data-admin-page] .admin-toggle-row input[type="checkbox"].admin-checkbox::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  clip-path: none;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.24);
+  transform: translateX(0);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  content: '';
+}
+
+html[data-admin-page] .admin-toggle-row input[type="checkbox"].admin-checkbox:checked,
+html[data-admin-page] .admin-toggle-row input[type="checkbox"].admin-checkbox:checked:hover,
+html[data-admin-page] .admin-toggle-row input[type="checkbox"].admin-checkbox:checked:focus {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: none;
+}
+
+html[data-admin-page] .admin-toggle-row input[type="checkbox"].admin-checkbox:checked::after {
+  transform: translateX(20px);
+}
+
+.admin-check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-check-row-strong {
+  margin-top: 0;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* ---------- Bento KPI Metric Strip ---------- */
+
+.admin-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.admin-stat-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.admin-stat-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.admin-stat {
+  position: relative;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  transition: border-color var(--admin-motion), box-shadow var(--admin-motion);
+}
+
+.admin-stat::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--stat-accent, #2563eb) 0%, var(--stat-accent-end, #6366f1) 100%);
+  content: '';
+}
+
+.admin-stat[data-tone="emerald"] {
+  --stat-accent: #10b981;
+  --stat-accent-end: #34d399;
+}
+
+.admin-stat[data-tone="amber"] {
+  --stat-accent: #f59e0b;
+  --stat-accent-end: #fbbf24;
+}
+
+.admin-stat[data-tone="slate"] {
+  --stat-accent: #64748b;
+  --stat-accent-end: #94a3b8;
+}
+
+.admin-stat[data-tone="indigo"] {
+  --stat-accent: #4f46e5;
+  --stat-accent-end: #818cf8;
+}
+
+.admin-stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--stat-accent, var(--accent));
+}
+
+.admin-stat-icon .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.admin-stat-label {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-stat-value {
+  margin: 10px 0 0;
+  color: var(--text-strong);
+  font-family: 'Manrope', sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-stat-value-sm {
+  margin-top: 8px;
+  font-family: 'Inter', sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Status Bar (Dynamic JS Class Safe) ---------- */
+
+.admin-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border: 1px solid var(--line);
+  border-left: 3.5px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.admin-status-info {
+  border-color: var(--accent-border);
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.admin-status-success {
+  border-color: var(--success-border);
+  border-left-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.admin-status-error {
+  border-color: var(--danger-border);
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ---------- Toolbar & Search ---------- */
+
+.admin-toolbar-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.admin-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+}
+
+.admin-toolbar-row + .admin-toolbar-row {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-subtle);
+}
+
+.admin-search {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 460px;
+}
+
+.admin-search .material-symbols-outlined {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  font-size: 18px;
+  color: var(--text-faint);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.admin-search .napi-input {
+  padding-left: 38px;
+  background: var(--surface-subtle);
+}
+
+.admin-search .napi-input:focus {
+  background: var(--surface-card);
+}
+
+.admin-stat-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- Modern Data Table ---------- */
+
+.admin-table-panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-admin-page] .napi-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-admin-page] .napi-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+html[data-admin-page] .napi-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #f8fafc;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+html[data-admin-page] .napi-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-body);
+  vertical-align: middle;
+}
+
+html[data-admin-page] .napi-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+html[data-admin-page] .napi-table tbody tr:hover td {
+  background: #f8faff;
+}
+
+.admin-table-cell-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 210px;
+}
+
+.admin-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #dbeafe 0%, #e0e7ff 100%);
+  color: var(--accent-strong);
+  font-family: 'Manrope', sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.admin-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-cell-strong {
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.admin-cell-sub {
+  max-width: 320px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+td.admin-cell-sub {
+  max-width: none;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* ---------- Sortable Column Headers (Contract Preserved) ---------- */
+
+.admin-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 3px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  transition: background-color var(--admin-motion), color var(--admin-motion);
+}
+
+.admin-sort-btn:hover {
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--accent-strong);
+}
+
+.admin-sort-btn:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+.admin-sort-arrow {
+  display: inline-block;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-faint);
+}
+
+th[data-sort-column][aria-sort="ascending"] .admin-sort-btn,
+th[data-sort-column][aria-sort="descending"] .admin-sort-btn {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+th[data-sort-column][aria-sort="ascending"] .admin-sort-arrow::before {
+  content: '\25B2';
+}
+
+th[data-sort-column][aria-sort="descending"] .admin-sort-arrow::before {
+  content: '\25BC';
+}
+
+th[data-sort-column][aria-sort="ascending"] .admin-sort-arrow,
+th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
+  color: var(--accent-strong);
+}
+
+/* ---------- Security Section Index Tabs ---------- */
+
+.admin-settings-index {
+  position: sticky;
+  top: 12px;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 22px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-card);
+}
+
+.admin-settings-index a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--admin-motion), color var(--admin-motion), border-color var(--admin-motion);
+}
+
+.admin-settings-index a .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.admin-settings-index a:hover {
+  background: var(--surface-subtle);
+  color: var(--text-strong);
+}
+
+.admin-settings-index a.active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.admin-settings-index a:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+html[data-admin-page="security"] .napi-panel[id] {
+  scroll-margin-top: 76px;
+}
+
+/* ---------- User Detail Identity Dossier ---------- */
+
+.admin-profile-cover {
+  height: 76px;
+  margin: -22px -22px 0;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #2563eb 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.admin-profile-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: -36px;
+}
+
+.admin-profile-avatar {
+  width: 76px;
+  height: 76px;
+  flex: 0 0 76px;
+  border-radius: 18px;
+  border: 4px solid #ffffff;
+  background: var(--accent-soft);
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.25);
+  object-fit: cover;
+}
+
+.admin-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .admin-code-block {
   display: block;
-  padding: 6px 10px;
+  padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
-  color: var(--text-muted);
-  font-size: 11px;
+  color: var(--text-body);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
   overflow-wrap: anywhere;
 }
 
@@ -128,93 +978,60 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card);
+  border-radius: 10px;
+  background: var(--surface-subtle);
 }
 
 .admin-identity-name {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
   color: var(--text-strong);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .admin-identity-name .material-symbols-outlined {
-  font-size: 16px;
+  font-size: 17px;
   color: var(--accent);
 }
 
-.admin-panel-icon {
-  flex-shrink: 0;
-  font-size: 20px;
-  color: var(--text-faint);
-}
-
-/* ---------- 用户应用：账号卡片与绑定列表 ---------- */
-
-.admin-bindings-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.admin-binding-item {
-  padding-block: 16px;
+.admin-form-section-label {
+  margin: 0 0 12px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--line-soft);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
-.admin-binding-item:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.admin-binding-head {
+.admin-check-card {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  cursor: pointer;
 }
 
-.admin-kv-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: 0;
+.admin-check-card-danger {
+  border-color: var(--danger-border);
+  background: #fff8f8;
 }
 
-@media (max-width: 900px) {
-  .admin-kv-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .admin-kv-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.admin-kv-grid dt {
-  margin-bottom: 2px;
-}
-
-.admin-kv-grid dd {
-  margin: 0;
-}
-
-/* ---------- 表单分组 ---------- */
+/* ---------- Forms & Split Workbench (OAuth2 Clients) ---------- */
 
 .admin-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 18px;
 }
 
 .admin-form-grid .napi-field {
@@ -229,18 +1046,408 @@
   grid-column: 1 / -1;
 }
 
+.admin-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-form-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.admin-secret-row {
+  display: flex;
+  gap: 8px;
+}
+
+.admin-btn-block {
+  width: 100%;
+}
+
+.admin-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 410px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.admin-split-form {
+  position: sticky;
+  top: 16px;
+}
+
+.admin-client-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  transition: border-color var(--admin-motion), box-shadow var(--admin-motion), transform var(--admin-motion);
+}
+
+.admin-client-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.admin-client-logo {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--accent-border);
+  background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
+  color: var(--accent-strong);
+  font-family: 'Manrope', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.admin-client-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.admin-client-meta-box {
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.admin-client-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* ---------- Bindings Explorer ---------- */
+
+.admin-bindings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-binding-item {
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.admin-binding-item:last-child {
+  margin-bottom: 0;
+}
+
+.admin-binding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.admin-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.admin-kv-grid dt {
+  margin-bottom: 3px;
+}
+
+.admin-kv-grid dd {
+  margin: 0;
+}
+
+.admin-kv {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-card);
+}
+
+/* ---------- Notes, Subforms, Audit Feed & Providers ---------- */
+
+.admin-note {
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-subtle);
+  color: var(--text-body);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.admin-note-accent {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.admin-note-success {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.admin-note-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.admin-note-error {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.admin-subform {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.admin-audit-sticky {
+  position: sticky;
+  top: 74px;
+}
+
+.admin-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 620px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.admin-log-item {
+  position: relative;
+  padding: 11px 13px 11px 16px;
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  transition: border-color var(--admin-motion), background-color var(--admin-motion);
+}
+
+.admin-log-item:hover {
+  border-color: var(--line);
+  border-left-color: var(--accent);
+  background: var(--surface-card);
+}
+
+.admin-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.admin-provider-item {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.admin-provider-meta {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-state-list {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+
+/* ---------- Empty State ---------- */
+
+.admin-empty {
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.admin-empty.napi-empty {
+  grid-column: 1 / -1;
+  border: 1px dashed var(--line-strong);
+  padding: 48px 24px;
+}
+
+/* ---------- Modal Dialog (Import Users) ---------- */
+
+html[data-admin-page] #importModal {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(6px);
+}
+
+html[data-admin-page] .napi-dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 28px 64px -16px rgba(15, 23, 42, 0.32);
+}
+
+.admin-dialog-wide {
+  max-width: 720px;
+}
+
+.admin-code-sample {
+  padding: 14px 16px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 11px;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.admin-code-sample .napi-label {
+  color: #93c5fd;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.admin-code-sample pre {
+  margin: 5px 0 0;
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-file-input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--text-body);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color var(--admin-motion), background-color var(--admin-motion);
+}
+
+.admin-file-input:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.admin-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.admin-select-auto {
+  width: auto;
+  min-width: 144px;
+}
+
+.admin-select-inline {
+  width: auto;
+  min-width: 108px;
+  min-height: var(--control-height-sm);
+  padding: 4px 28px 4px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ---------- Responsive Rules ---------- */
+
+@media (max-width: 1100px) {
+  .admin-split-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-split-form,
+  .admin-audit-sticky {
+    position: static;
+  }
+}
+
+@media (max-width: 960px) {
+  .admin-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-kv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .admin-stat-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-admin-page="users"] .napi-table-scroll {
+    max-height: 70vh;
+    overflow: auto;
+  }
+}
+
 @media (max-width: 640px) {
-    .admin-main > .napi-page-header {
+  html[data-admin-page] .admin-main > .napi-page-header {
     align-items: flex-start;
     flex-direction: column;
+    padding: 18px;
     gap: 14px;
-    padding-bottom: 18px;
+  }
+
+  html[data-admin-page] .napi-panel-head {
+    padding: 14px 16px;
+  }
+
+  html[data-admin-page] .napi-panel-body {
+    padding: 16px;
+  }
+
+  .admin-toolbar-row {
+    padding: 12px 14px;
   }
 
   .admin-settings-index {
+    position: static;
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding-bottom: 14px;
   }
 
   .admin-settings-index a {
@@ -255,669 +1462,23 @@
   .admin-span-3 {
     grid-column: auto;
   }
-}
 
-.admin-checkbox {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  accent-color: var(--accent);
-}
-
-.admin-check-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-  color: var(--text-muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.admin-btn-block {
-  width: 100%;
-}
-
-/* ---------- 设置行列表（状态、开关分组） ---------- */
-
-.admin-state-list {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.admin-setting-list .napi-setting-row {
-  padding-block: var(--space-3);
-}
-
-/* 开关型设置行：左侧标题 + 说明，右侧复选框 */
-.admin-toggle-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-block: 16px;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.admin-toggle-row:last-child {
-  border-bottom: 0;
-}
-
-.admin-toggle-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.admin-toggle-title {
-  color: var(--text-strong);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.admin-toggle-hint {
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-/* ---------- 状态条：JS 会给 #statusBar 直接重写 className ---------- */
-
-.admin-status {
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface-subtle);
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.admin-status-info {
-  border-color: var(--line);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.admin-status-success {
-  border-color: transparent;
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.admin-status-error {
-  border-color: transparent;
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-/* ---------- 主内容面板：统一 12px 圆角、细边框、无阴影 ----------
- * 对齐本地 new-api 参考：面板用 1px 边框表达层次，不叠加投影。
- * 基线的 .napi-panel / .napi-card 来自 vaultsso-base.css（共享层，不在本任务改动范围），
- * 因此在这里按管理内容页作用域收口，而不是再叠一层全局覆盖。
- * 用 data-admin-page 文档钩子而不是 .admin-main 后代选择器：clients.html 的
- * <template id="clientCardTemplate"> 位于 .admin-main 之外，克隆后才会进入内容区。
- */
-html[data-admin-page] .napi-panel,
-html[data-admin-page] .napi-card {
-  border-color: var(--line);
-  border-radius: 8px;
-  background: var(--surface-card);
-  box-shadow: none;
-}
-
-/* ---------- 工具栏 / 筛选栏 ---------- */
-
-.admin-toolbar-card {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-card);
-}
-
-.admin-toolbar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 14px 18px;
-}
-
-.admin-search {
-  position: relative;
-  flex: 1 1 260px;
-  min-width: 0;
-  max-width: 420px;
-}
-
-.admin-search .material-symbols-outlined {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  font-size: 18px;
-  color: var(--text-faint);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.admin-search .napi-input {
-  padding-left: 34px;
-}
-
-.admin-stat-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* ---------- 表格：基于 .napi-table，只补充容器与单元格细节 ---------- */
-
-.admin-table-panel {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-card);
-}
-
-.admin-table-cell-user {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 200px;
-}
-
-.admin-avatar {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.admin-cell-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.admin-cell-strong {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
-.admin-cell-sub {
-  max-width: 320px;
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-/* 日期/时间列：整串保持在一行，避免时间戳在数字中间断行（例如末位数字被挤到下一行）。
- * 只作用于 <td>，因为 .admin-cell-sub 同时用于用户名与 UUID 的 <span>/<code>，
- * 那些位置仍需要正常换行。不加 ellipsis、不加截断，完整值始终保留；
- * 列变宽由 .napi-table-scroll 的容器横向滚动承载。
- * 覆盖 max-width，避免 nowrap 后内容溢出单元格。 */
-td.admin-cell-sub {
-  max-width: none;
-  overflow-wrap: normal;
-  white-space: nowrap;
-}
-
-.admin-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-
-/* ---------- 列头排序按钮：真实 button，继承 th 排版，带方向指示 ----------
- * 仅 .napi-table th 内部的 .admin-sort-btn 使用；.text-right 的操作列表头不参与。 */
-.admin-sort-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  text-align: inherit;
-  cursor: pointer;
-}
-
-.admin-sort-btn:hover {
-  color: var(--accent);
-}
-
-.admin-sort-btn:focus-visible {
-  outline: 2px solid var(--accent-bright);
-  outline-offset: 2px;
-  border-radius: var(--radius-xs);
-}
-
-/* 方向指示：未激活时留空，激活时由 aria-sort 驱动，不影响屏幕阅读器（aria-hidden）。 */
-.admin-sort-arrow {
-  font-size: 10px;
-  line-height: 1;
-  color: var(--text-faint);
-}
-
-th[data-sort-column][aria-sort="ascending"] .admin-sort-btn,
-th[data-sort-column][aria-sort="descending"] .admin-sort-btn {
-  color: var(--accent);
-}
-
-th[data-sort-column][aria-sort="ascending"] .admin-sort-arrow::before {
-  content: '\25B2';
-}
-
-th[data-sort-column][aria-sort="descending"] .admin-sort-arrow::before {
-  content: '\25BC';
-}
-
-th[data-sort-column][aria-sort="ascending"] .admin-sort-arrow,
-th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
-  color: var(--accent);
-}
-
-/* ---------- 空状态：基于 .napi-empty ---------- */
-
-.admin-empty {
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
-}
-
-.admin-empty.napi-empty {
-  grid-column: 1 / -1;
-  border: 1px solid var(--line);
-}
-
-/* ---------- 页头（仅保留描述时）---------- */
-
-.admin-main > header {
-  margin-bottom: var(--space-4);
-}
-
-/* ---------- 统计卡片行 ---------- */
-
-.admin-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-card);
-}
-
-/* 两列一直保持到最窄宽度：四个指标只装一个数字，单列会堆成四条高行。
- * 卡片标签是普通 <p>，会自然换行，不会裁切。320px 下每列内容宽约 106px，
- * 中文与英文标签均能容纳。.admin-stat-grid-3（user.html 三卡）不受影响。 */
-@media (max-width: 960px) {
-  .admin-stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .admin-stat {
+    padding: 14px 16px;
   }
 
-  .admin-stat:nth-child(2n) {
-    border-right: 0;
+  .admin-stat-value {
+    font-size: 24px;
   }
 
-  .admin-stat:nth-child(n + 3) {
-    border-top: 1px solid var(--line-soft);
+  .admin-toggle-row {
+    padding: 12px 13px;
+    gap: 14px;
   }
 }
 
-.admin-stat-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-@media (max-width: 720px) {
-  .admin-stat-grid-3 {
+@media (max-width: 560px) {
+  .admin-kv-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  /* 用户列表：窄屏把表格滚动限制在容器内，避免整页横向溢出。
-   * 仅作用于 users 页，不影响其他后台页面。 */
-  html[data-admin-page="users"] .napi-table-scroll {
-    max-height: 70vh;
-    overflow: auto;
-  }
-}
-
-.admin-stat-value-sm {
-  font-size: 14px;
-  font-weight: 600;
-  font-family: inherit;
-  overflow-wrap: anywhere;
-}
-
-.admin-stat {
-  min-width: 0;
-  padding: 18px 20px;
-  border: 0;
-  border-right: 1px solid var(--line-soft);
-  border-radius: 0;
-  background: transparent;
-}
-
-.admin-stat:last-child {
-  border-right: 0;
-}
-
-.admin-stat-grid .admin-stat-value {
-  font-size: 24px;
-}
-
-.admin-settings-index {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 24px;
-  padding: 0 0 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.admin-settings-index a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-card);
-  color: var(--text-body);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-color var(--admin-motion), background-color var(--admin-motion), color var(--admin-motion);
-}
-
-.admin-settings-index a:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.admin-settings-index a:focus-visible {
-  outline: 2px solid var(--accent-bright);
-  outline-offset: 2px;
-}
-
-html[data-admin-page="security"] .napi-panel[id] {
-  scroll-margin-top: 24px;
-}
-
-.admin-stat-label {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.admin-stat-value {
-  margin: 4px 0 0;
-  color: var(--text-strong);
-  font-family: 'Manrope', sans-serif;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- 表单分组 ---------- */
-
-.admin-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.admin-form-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.admin-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding-top: var(--space-2);
-}
-
-.admin-secret-row {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.admin-check-row-strong {
-  color: var(--text-strong);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-/* ---------- 双栏布局（表单 + 列表） ---------- */
-
-.admin-split-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-}
-
-@media (max-width: 1100px) {
-  .admin-split-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.admin-split-form {
-  position: sticky;
-  top: 0;
-}
-
-@media (max-width: 1100px) {
-  .admin-split-form {
-    position: static;
-  }
-}
-
-/* ---------- 应用卡片 ---------- */
-
-.admin-client-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-}
-
-.admin-client-logo {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.admin-client-logo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.admin-client-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line-soft);
-}
-
-/* ---------- 设置页：开关行 / 键值块 / 子表单 / 提示块 ---------- */
-
-.admin-note {
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.admin-note-accent {
-  border-color: transparent;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.admin-note-success {
-  border-color: transparent;
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.admin-note-warning {
-  border-color: transparent;
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.admin-note-error {
-  border-color: transparent;
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.admin-note strong,
-.admin-note b {
-  font-weight: 700;
-}
-
-.admin-kv {
-  min-width: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card);
-}
-
-.admin-subform {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface-subtle);
-}
-
-.admin-log-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-height: 480px;
-  overflow-y: auto;
-}
-
-.admin-log-item {
-  padding: 8px 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card);
-}
-
-.admin-log-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-top: 2px;
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.admin-provider-item {
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card);
-}
-
-.admin-provider-meta {
-  margin-top: var(--space-2);
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-/* ---------- 弹窗内的代码示例与文件选择 ---------- */
-
-.admin-dialog-wide {
-  max-width: 680px;
-}
-
-.admin-code-sample {
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-}
-
-.admin-code-sample pre {
-  margin: 4px 0 0;
-  color: var(--text-body);
-  font-size: 11px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.admin-file-input {
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card);
-  color: var(--text-body);
-  font-size: 12px;
-}
-
-.admin-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-}
-
-.admin-select-auto {
-  width: auto;
-  min-width: 140px;
-}
-
-.admin-select-inline {
-  width: auto;
-  min-width: 96px;
-  min-height: var(--control-height-sm);
-  padding-right: 8px;
-  font-size: 12px;
-  font-weight: 600;
 }
