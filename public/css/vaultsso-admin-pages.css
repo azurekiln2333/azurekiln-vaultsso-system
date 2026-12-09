@@ -258,6 +258,13 @@ html[data-admin-page] .napi-btn-sm {
   font-size: 12.5px;
 }
 
+html[data-admin-page] .napi-btn.hidden,
+html[data-admin-page] .napi-btn[hidden],
+html[data-admin-page] .admin-status.hidden,
+html[data-admin-page] .admin-status[hidden] {
+  display: none !important;
+}
+
 html[data-admin-page] .napi-btn .material-symbols-outlined {
   font-size: 17px;
 }
@@ -686,13 +693,13 @@ html[data-admin-page] .admin-toggle-row input[type="checkbox"].admin-checkbox:ch
   pointer-events: none;
 }
 
-.admin-search .napi-input {
+html[data-admin-page] .admin-search .napi-input {
   padding-left: 38px;
-  background: var(--surface-subtle);
+  background-color: var(--surface-subtle);
 }
 
-.admin-search .napi-input:focus {
-  background: var(--surface-card);
+html[data-admin-page] .admin-search .napi-input:focus {
+  background-color: var(--surface-card);
 }
 
 .admin-stat-inline {
@@ -802,6 +809,11 @@ td.admin-cell-sub {
   white-space: nowrap;
 }
 
+html[data-admin-page="users"] .napi-table td:nth-child(3) .admin-cell-strong,
+html[data-admin-page="users"] .napi-table td:nth-child(3) .admin-cell-sub {
+  white-space: nowrap;
+}
+
 .admin-row-actions {
   display: flex;
   flex-wrap: wrap;
@@ -871,7 +883,7 @@ th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
 
 .admin-settings-index {
   position: sticky;
-  top: 12px;
+  top: calc(var(--admin-topbar-height) + 10px);
   z-index: 15;
   display: flex;
   flex-wrap: wrap;
@@ -880,9 +892,13 @@ th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   box-shadow: var(--shadow-card);
+}
+
+html[data-admin-embed] .admin-settings-index {
+  top: 12px;
 }
 
 .admin-settings-index a {
@@ -923,6 +939,10 @@ th[data-sort-column][aria-sort="descending"] .admin-sort-arrow {
 }
 
 html[data-admin-page="security"] .napi-panel[id] {
+  scroll-margin-top: 136px;
+}
+
+html[data-admin-embed][data-admin-page="security"] .napi-panel[id] {
   scroll-margin-top: 76px;
 }
 
@@ -937,15 +957,16 @@ html[data-admin-page="security"] .napi-panel[id] {
 
 .admin-profile-head {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
-  margin-top: -36px;
+  padding-top: 12px;
 }
 
 .admin-profile-avatar {
   width: 76px;
   height: 76px;
   flex: 0 0 76px;
+  margin-top: -46px;
   border-radius: 18px;
   border: 4px solid #ffffff;
   background: var(--accent-soft);
@@ -1239,6 +1260,10 @@ html[data-admin-page="security"] .napi-panel[id] {
 
 .admin-audit-sticky {
   position: sticky;
+  top: calc(var(--admin-topbar-height) + 74px);
+}
+
+html[data-admin-embed] .admin-audit-sticky {
   top: 74px;
 }
 
@@ -1337,7 +1362,7 @@ html[data-admin-page] .napi-dialog {
   color: #e2e8f0;
 }
 
-.admin-code-sample .napi-label {
+html[data-admin-page] .admin-code-sample .napi-label {
   color: #93c5fd;
   font-size: 11px;
   text-transform: uppercase;
@@ -1467,7 +1492,7 @@ html[data-admin-page] .napi-dialog {
     padding: 14px 16px;
   }
 
-  .admin-stat-value {
+  .admin-stat-value:not(.admin-stat-value-sm) {
     font-size: 24px;
   }
 
