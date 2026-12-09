@@ -7,36 +7,33 @@
   <link rel="stylesheet" href="/assets/vaultsso-fonts.css">
   <link rel="stylesheet" href="/css/vaultsso-utilities.css">
   <link rel="stylesheet" href="/css/vaultsso-base.css?v=20261025-icon-font-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261209-admin-v2-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261209-admin-v2-2">
+  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261210-ledger-1">
+  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261210-ledger-1">
   <script src="/js/shared/i18n.js?v=20261204-admin-groups-1"></script>
-  <script src="/js/shared/admin-shell.js?v=20261209-admin-v2-1" defer></script>
+  <script src="/js/shared/admin-shell.js?v=20261210-ledger-1" defer></script>
   <script src="/js/pages/admin/user-applications.js?v=20260928-js-1" defer></script>
   <script src="/js/shared/icon-font.js?v=20261025-icon-font-1" defer></script>
 </head>
 <body class="vaultsso-page-surface min-h-screen text-ink">
-  <main class="admin-main mx-auto max-w-7xl px-6 py-6">
+  <main class="admin-main">
     <header class="napi-page-header">
       <div class="admin-page-heading">
-        <p class="admin-page-eyebrow">身份与用户 / 关联关系</p>
-        <h1 class="admin-page-title">账号应用与身份绑定</h1>
-        <p class="napi-page-desc admin-page-desc">按账户追踪已授权登录的 OAuth2 应用历史与第三方身份标识（OpenID / UnionID / 主体分组）。</p>
+        <h1 class="admin-page-title">用户应用</h1>
+        <p class="admin-page-desc">按账号查看登录过的 OAuth2 应用，以及第三方身份标识（OpenID / UnionID / 主体分组）。</p>
       </div>
       <div class="admin-header-actions">
-        <span class="napi-badge napi-badge-accent" id="bindingsCount"></span>
+        <span class="admin-header-meta" id="bindingsCount"></span>
         <button class="napi-btn napi-btn-secondary" id="bindingsRefresh" type="button" title="刷新" aria-label="刷新">
           <span class="material-symbols-outlined" aria-hidden="true">refresh</span><span>刷新</span>
         </button>
       </div>
     </header>
 
-    <div class="admin-toolbar-card mb-4">
-      <div class="admin-toolbar-row">
-        <label class="admin-search">
-          <span class="material-symbols-outlined" aria-hidden="true">search</span>
-          <input class="napi-input" id="bindingsSearch" type="search" aria-label="搜索账号应用绑定" placeholder="搜索用户、App、OpenID、UnionID 或主体分组">
-        </label>
-      </div>
+    <div class="admin-toolbar admin-toolbar-standalone">
+      <label class="admin-search">
+        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <input class="napi-input" id="bindingsSearch" type="search" aria-label="搜索账号应用绑定" placeholder="用户、App、OpenID、UnionID 或主体分组">
+      </label>
     </div>
 
     <p class="admin-status mb-4" id="bindingsStatus" role="status" aria-live="polite">正在加载应用...</p>

@@ -7,19 +7,18 @@
   <title data-i18n="tokens.page.title">VaultSSO | 令牌审计</title>
   <link rel="stylesheet" href="/css/vaultsso-utilities.css">
   <link rel="stylesheet" href="/css/vaultsso-base.css?v=20261025-icon-font-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261209-admin-v2-1">
-  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261209-admin-v2-2">
+  <link rel="stylesheet" href="/css/vaultsso-admin.css?v=20261210-ledger-1">
+  <link rel="stylesheet" href="/css/vaultsso-admin-pages.css?v=20261210-ledger-1">
   <script src="/js/shared/i18n.js?v=20261204-admin-groups-1"></script>
-  <script src="/js/shared/admin-shell.js?v=20261209-admin-v2-1" defer></script>
+  <script src="/js/shared/admin-shell.js?v=20261210-ledger-1" defer></script>
   <script src="/js/shared/icon-font.js?v=20261025-icon-font-1" defer></script>
 </head>
 <body class="vaultsso-page-surface min-h-screen text-ink">
-  <div class="admin-main mx-auto max-w-7xl px-6 py-6">
+  <div class="admin-main">
     <header class="napi-page-header">
       <div class="admin-page-heading">
-        <p class="admin-page-eyebrow">运行与审计</p>
         <h1 class="admin-page-title" data-i18n="tokens.hero.title">令牌审计</h1>
-        <p class="napi-page-desc admin-page-desc" data-i18n="tokens.hero.description">查看已签发的访问令牌、检查过期状态、按条件筛选，并吊销仍在生效的令牌。</p>
+        <p class="admin-page-desc" data-i18n="tokens.hero.description">查看已签发的访问令牌、检查过期状态、按条件筛选，并吊销仍在生效的令牌。</p>
       </div>
       <div class="admin-header-actions">
         <button class="napi-btn napi-btn-secondary" id="refreshBtn" type="button">
@@ -29,49 +28,34 @@
       </div>
     </header>
 
-    <section class="admin-stat-grid">
-      <article class="admin-stat" data-tone="indigo">
-        <div class="admin-stat-head">
-          <p class="admin-stat-label" data-i18n="tokens.stats.total">令牌总数</p>
-          <span class="admin-stat-icon" aria-hidden="true"><span class="material-symbols-outlined">vpn_key</span></span>
-        </div>
+    <section class="admin-stat-grid" aria-label="令牌统计">
+      <div class="admin-stat">
+        <p class="admin-stat-label" data-i18n="tokens.stats.total">令牌总数</p>
         <p class="admin-stat-value" id="statsTotal">0</p>
-      </article>
-      <article class="admin-stat" data-tone="emerald">
-        <div class="admin-stat-head">
-          <p class="admin-stat-label" data-i18n="tokens.stats.active">生效中</p>
-          <span class="admin-stat-icon" aria-hidden="true"><span class="material-symbols-outlined">verified</span></span>
-        </div>
+      </div>
+      <div class="admin-stat">
+        <p class="admin-stat-label" data-i18n="tokens.stats.active">生效中</p>
         <p class="admin-stat-value" id="statsActive">0</p>
-      </article>
-      <article class="admin-stat" data-tone="amber">
-        <div class="admin-stat-head">
-          <p class="admin-stat-label" data-i18n="tokens.stats.expiring">24 小时内过期</p>
-          <span class="admin-stat-icon" aria-hidden="true"><span class="material-symbols-outlined">schedule</span></span>
-        </div>
+      </div>
+      <div class="admin-stat" data-tone="amber">
+        <p class="admin-stat-label" data-i18n="tokens.stats.expiring">24 小时内过期</p>
         <p class="admin-stat-value" id="statsExpiring">0</p>
-      </article>
-      <article class="admin-stat" data-tone="slate">
-        <div class="admin-stat-head">
-          <p class="admin-stat-label" data-i18n="tokens.stats.expired">已过期</p>
-          <span class="admin-stat-icon" aria-hidden="true"><span class="material-symbols-outlined">history</span></span>
-        </div>
+      </div>
+      <div class="admin-stat">
+        <p class="admin-stat-label" data-i18n="tokens.stats.expired">已过期</p>
         <p class="admin-stat-value" id="statsExpired">0</p>
-      </article>
+      </div>
     </section>
 
-    <div class="admin-toolbar-card mb-4">
-      <div class="admin-toolbar-row">
+    <div class="admin-status admin-status-info mb-4" id="statusBar" data-i18n="tokens.status.loading">正在从 /api/tokens 加载令牌...</div>
+
+    <section class="admin-table-panel">
+      <div class="admin-toolbar">
         <label class="admin-search">
           <span class="material-symbols-outlined" aria-hidden="true">search</span>
           <input class="napi-input" id="searchInput" data-i18n-placeholder="tokens.search.placeholder" placeholder="搜索用户、客户端、scope 或令牌 ID" type="search">
         </label>
       </div>
-    </div>
-
-    <div class="admin-status admin-status-info mb-4" id="statusBar" data-i18n="tokens.status.loading">正在从 /api/tokens 加载令牌...</div>
-
-    <section class="admin-table-panel">
       <div class="napi-table-scroll">
         <table class="napi-table">
           <thead>

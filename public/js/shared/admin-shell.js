@@ -62,6 +62,11 @@
     </a>`;
   }
 
+  function brandMarkHtml() {
+    const initial = String(t('common.brand') || 'V').trim().charAt(0).toUpperCase() || 'V';
+    return `<span class="admin-brand-mark" aria-hidden="true">${escapeHtml(initial)}</span>`;
+  }
+
   function buildSidebarContent(activeId) {
     const resourceNav = RESOURCE_ITEMS.map(item => navItemHtml(item, activeId)).join('');
     const mainNav = NAV_GROUPS.map(group => `
@@ -73,15 +78,12 @@
     return `
       <div class="admin-sidebar-brand">
         <a class="admin-brand" href="/admin.html#/users" data-brand-home>
-          <span class="admin-brand-logo" aria-hidden="true">
-            <span class="material-symbols-outlined">shield_lock</span>
-          </span>
+          ${brandMarkHtml()}
           <span class="admin-brand-text">
             <span class="admin-brand-name">${escapeHtml(t('common.brand'))}</span>
             <span class="admin-brand-sub">${escapeHtml(t('admin.nav.brand_subtitle'))}</span>
           </span>
         </a>
-        <span class="admin-brand-badge">SSO</span>
       </div>
       <nav class="admin-sidebar-scroll" aria-label="${escapeHtml(t('admin.nav.brand_subtitle'))}">
         ${mainNav}
@@ -90,11 +92,10 @@
           ${resourceNav}
         </div>
       </nav>
-      <div class="admin-sidebar-footer">
-        <a class="admin-sidebar-portal" href="/profile" title="${escapeHtml(t('common.action.profile'))}">
-          <span class="admin-status-dot" aria-hidden="true"></span>
+      <div class="admin-sidebar-foot">
+        <a href="/profile" title="${escapeHtml(t('common.action.profile'))}">
+          <span class="admin-nav-icon" aria-hidden="true"><span class="material-symbols-outlined">account_circle</span></span>
           <span class="admin-nav-label">${escapeHtml(t('common.action.profile'))}</span>
-          <span class="material-symbols-outlined admin-portal-arrow" aria-hidden="true">north_east</span>
         </a>
       </div>`;
   }
@@ -107,12 +108,10 @@
     return `
       <div class="admin-topbar-start">
         <button class="admin-icon-btn admin-sidebar-toggle" type="button" data-admin-collapse title="${escapeHtml(t('admin.nav.collapse'))}" aria-label="${escapeHtml(t('admin.nav.collapse'))}" aria-controls="adminSidebar">
-          <span class="material-symbols-outlined">dock_to_right</span>
+          <span class="material-symbols-outlined">left_panel_close</span>
         </button>
         <a class="admin-brand admin-topbar-brand" href="/admin.html#/users">
-          <span class="admin-brand-logo" aria-hidden="true">
-            <span class="material-symbols-outlined">shield_lock</span>
-          </span>
+          ${brandMarkHtml()}
           <span class="admin-brand-text">
             <span class="admin-brand-name">${escapeHtml(t('common.brand'))}</span>
           </span>
@@ -159,7 +158,7 @@
   function applyCollapsed(collapsed) {
     document.body.classList.toggle('admin-collapsed', collapsed);
     const btn = document.querySelector('[data-admin-collapse] .material-symbols-outlined');
-    if (btn) btn.textContent = collapsed ? 'dock_to_left' : 'dock_to_right';
+    if (btn) btn.textContent = collapsed ? 'left_panel_open' : 'left_panel_close';
   }
 
   function setCollapsed(collapsed, persist) {
@@ -306,7 +305,7 @@
     setActive(window.location.hash && targets.some(entry => entry.href === window.location.hash) ? window.location.hash : links[0].getAttribute('href'));
   }
 
-  // --- Shell mode: full-height obsidian rail + frosted command topbar + iframe canvas ---
+  // --- Shell mode: sidebar + topbar chrome around the content iframe ---
   function mountShell() {
     const app = document.createElement('div');
     app.className = 'admin-shell';

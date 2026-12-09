@@ -21,6 +21,16 @@ html[data-admin-page] body.vaultsso-page-surface {
 
 Use the full `background` shorthand or explicitly clear `background-image`; setting only `background-color` leaves shared gradient images visible. Cover embedded and direct entry. Keep white content panels, restrained token-based radii/borders, minimal shadows, compact controls and container-bounded scrolling for wide tables. Preserve access to full metadata when using truncation; do not hide columns or clip real content to force a numeric row height.
 
+## Admin visual system ("ledger", 2026-12)
+
+The admin console is deliberately flat and dense; the user rejected the previous gradient/glow/bento look as "AI 味". Keep these rules when touching admin surfaces:
+
+- Tokens live on `html[data-admin-shell], html[data-admin-page]` in `vaultsso-admin.css` (`--bg`, `--panel`, `--rule*`, `--ink*`, `--mute`, `--acc*`, `--ok/warn/bad*`). The shared `--radius-*` scale is overridden to 2–4px inside admin, so `napi-*` and Tailwind `rounded-*` stay small there.
+- Forbidden on admin surfaces: gradients, glow/colored shadows, `backdrop-filter`, radius above 4px (avatars excepted), eyebrow pills, icon tiles in stats, hover lifts. Shadows only on the account menu and dialogs.
+- Page frame: header = title + description + actions closed by a hairline rule; stats = one ruled `.admin-stat-grid` strip; list toolbars live inside `.admin-table-panel` (`.admin-toolbar`); settings use `.admin-toggle-list` checkbox rows and `.admin-form-grid`; security uses `.admin-settings-layout` with a vertical `.admin-settings-index`.
+- `html[data-admin-page] .hidden, [hidden]` are forced to `display: none !important` because admin component rules (`.napi-btn`, `.napi-field`, `.admin-status`) would otherwise override Tailwind `.hidden` and the `hidden` attribute that page scripts toggle.
+- New layout needs go into the admin stylesheets; do not add Tailwind utilities to admin markup (the generated utilities file is not rebuilt in normal admin work).
+
 ## CSS cascade and cache contract
 
 - Keep one authoritative component layer and a following responsive layer. Remove superseded declarations during local consolidation; avoid appended alignment blocks that shrink the card but retain oversized child heights, type or margins.
