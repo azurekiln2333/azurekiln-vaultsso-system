@@ -1,5 +1,5 @@
 // Users list: counter chips that apply filters, compact filter bar, sortable table, pagination, bulk import.
-import { html, ref, reactive, computed, watch, onMounted, request, L, dateText, numberText, icon, badge, initial,
+import { html, ref, reactive, computed, watch, onMounted, nextTick, request, L, dateText, numberText, icon, badge, initial,
   StatusBar, PageHead, StatBadge, FilterSelect, SearchBox, Modal, Pager, useStatus, usePendingConfirm, emptyRow, loadingRow } from '../core.js';
 
 const SORT_COLUMNS = ['user', 'email', 'phone', 'identity', 'role', 'mailbox', 'ban', 'created'];
@@ -190,6 +190,15 @@ export default {
     const importState = reactive({ open: false, content: '', fileName: '', fileSize: 0, busy: false, result: null });
     const fileInput = ref(null);
     let importFile = null;
+    // Keep the newest result summary visible (the dialog body scrolls; on phones the result sits below the fold).
+    watch(() => importState.result, result => {
+      if (!result) return;
+      nextTick(() => {
+        const box = document.getElementById('importResult');
+        const summary = box && (box.firstElementChild || box);
+        if (summary) summary.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+    });
 
     function openImport() {
       importState.open = true; importState.content = ''; importState.result = null; importState.busy = false;
