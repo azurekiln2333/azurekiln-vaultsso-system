@@ -1186,6 +1186,7 @@ function serializeUser(user) {
     avatar: user.avatar || '',
     role,
     isAdmin: role === USER_ROLE_ADMIN,
+    status: user.status === 'deleted' ? 'deleted' : 'active',
     banned: Boolean(user.banned ?? user.is_banned),
     emailVerified: Boolean(user.emailVerified ?? user.email_verified),
     description: user.description || '',
@@ -2038,8 +2039,13 @@ async function requireAdminUser(req, res) {
   return user;
 }
 
+function isAdminAppPath(requestPath) {
+  const normalized = normalizeGuardPath(requestPath);
+  return normalized === '/admin' || normalized.startsWith('/admin/');
+}
+
 app.use(asyncHandler(async (req, res, next) => {
-  if (!ADMIN_ONLY_STATIC_PATHS.has(normalizeGuardPath(req.path))) {
+  if (!ADMIN_ONLY_STATIC_PATHS.has(normalizeGuardPath(req.path)) && !isAdminAppPath(req.path)) {
     next();
     return;
   }
@@ -2064,6 +2070,11 @@ for (const [staticPath, pageName] of adminPagePaths) {
     if (user) res.sendFile(pageFile(pageName));
   }));
 }
+// Admin single-page app: clean History-API paths such as /admin/users/<id> and /admin/security/phone.
+app.get(['/admin', '/admin/*'], asyncHandler(async (req, res) => {
+  const user = await requireAdminUser(req, res);
+  if (user) res.sendFile(pageFile('admin'));
+}));
 app.get('/i18n.js', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'js', 'shared', 'i18n.js')));
 app.get('/api-docs.html', (req, res) => res.sendFile(pageFile('docs')));
 app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets'), { dotfiles: 'deny', index: false }));
@@ -5398,12 +5409,15 @@ app.get('/api/users', asyncHandler(async (req, res) => {
   if (!user) return;
 
   const users = await User.findAll();
-  const result = [];
-  for (const user of users) {
-    const identities = await ExternalIdentity.findByUserId(user.id);
-    result.push({ ...serializeUser(user), identities: ExternalIdentity.serializeMany(identities) });
+  const identities = await ExternalIdentity.findByUserIds(users.map(user => user.id));
+  const identitiesByUser = new Map();
+  for (const identity of identities) {
+    if (!identitiesByUser.has(identity.user_id)) identitiesByUser.set(identity.user_id, []);
+    identitiesByUser.get(identity.user_id).push(identity);
   }
-  res.json(result);
+  res.json(users.map(user => ({
+    ...serializeUser(user), identities: ExternalIdentity.serializeMany(identitiesByUser.get(user.id) || [])
+  })));
 }));
 
 app.get('/api/users/:id', asyncHandler(async (req, res) => {
@@ -6193,9 +6207,11 @@ app.get('/api/admin/account-bindings', asyncHandler(async (req, res) => {
   ]);
   const providers = new Map(providerRows.map(row => [row.provider_key, row]));
   const clients = new Map(clientRows.map(row => [row.id, row]));
+  const userIds = [...new Set([...identities, ...usage].map(row => row.user_id))];
+  const users = new Map((await User.findSummariesByIds(userIds)).map(user => [user.id, user]));
   const accounts = new Map();
-  for (const userId of new Set([...identities, ...usage].map(row => row.user_id))) {
-    const user = await User.findById(userId);
+  for (const userId of userIds) {
+    const user = users.get(userId);
     if (!user) continue;
     accounts.set(user.id, {
       user: { id: user.id, username: user.username, name: user.name || '', email: user.email || '' },
