@@ -132,8 +132,24 @@ class UserModel {
 
   async findAll() {
     const [rows] = await this.pool.execute(
-      'SELECT id, username, email, name, avatar, description, email_verified, banned, credits, last_login_ip, phone_country_code, phone_number, phone_e164, phone_verified, role, created_at, updated_at FROM users'
+      'SELECT id, username, email, name, avatar, description, email_verified, banned, credits, last_login_ip, phone_country_code, phone_number, phone_e164, phone_verified, role, status, created_at, updated_at FROM users'
     );
+    return rows;
+  }
+
+  // Account-binding lists need only the safe user summary, not credentials or per-row lookups.
+  async findSummariesByIds(ids) {
+    const uniqueIds = [...new Set(ids)];
+    const rows = [];
+    const batchSize = 500;
+    for (let offset = 0; offset < uniqueIds.length; offset += batchSize) {
+      const batch = uniqueIds.slice(offset, offset + batchSize);
+      const [batchRows] = await this.pool.execute(
+        `SELECT id, username, name, email FROM users WHERE id IN (${batch.map(() => '?').join(', ')})`,
+        batch
+      );
+      rows.push(...batchRows);
+    }
     return rows;
   }
 

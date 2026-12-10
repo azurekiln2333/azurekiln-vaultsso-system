@@ -359,6 +359,12 @@ class MemoryPool {
       return [this.userIdentities.filter(identity => identity.provider === params[0] && identity.provider_secondary_id === params[1]).map(identity => clone(identity)), []];
     }
 
+    if (/^select \* from user_identities where user_id in \(\?(?:, \?)*\) order by user_id asc, created_at asc$/.test(lower)) {
+      const userIds = new Set(params);
+      return [this.userIdentities.filter(row => userIds.has(row.user_id))
+        .sort((a, b) => a.user_id.localeCompare(b.user_id) || new Date(a.created_at) - new Date(b.created_at)).map(clone), []];
+    }
+
     if (lower === 'select * from user_identities where user_id = ? order by created_at asc'
         || lower === 'select * from user_identities where user_id = ? order by created_at asc for update') {
       return [this.userIdentities.filter(identity => identity.user_id === params[0]).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map(identity => clone(identity)), []];
@@ -451,8 +457,16 @@ class MemoryPool {
       return [this.users.filter(user => user.email === params[0]).map(user => clone(user)), []];
     }
 
-    if (lower === 'select id, username, email, name, avatar, description, email_verified, banned, credits, last_login_ip, phone_country_code, phone_number, phone_e164, phone_verified, role, created_at, updated_at from users') {
-      return [this.users.map(user => clone(user)), []];
+    if (lower === 'select id, username, email, name, avatar, description, email_verified, banned, credits, last_login_ip, phone_country_code, phone_number, phone_e164, phone_verified, role, status, created_at, updated_at from users') {
+      const columns = normalized.slice('SELECT '.length, -' FROM users'.length).split(',').map(column => column.trim());
+      return [this.users.map(user => Object.fromEntries(columns.map(column => [column, clone(user[column])]))), []];
+    }
+
+    if (/^select id, username, name, email from users where id in \(\?(?:, \?)*\)$/.test(lower)) {
+      const ids = new Set(params);
+      return [this.users.filter(user => ids.has(user.id)).map(user => ({
+        id: user.id, username: user.username, name: user.name, email: user.email
+      })), []];
     }
 
     if (lower === 'select * from users where phone_e164 = ?') {

@@ -117,6 +117,22 @@ class ExternalIdentityModel {
     return rows;
   }
 
+  // Keep each user's identities in the same creation order as findByUserId.
+  async findByUserIds(ids) {
+    const uniqueIds = [...new Set(ids)];
+    const rows = [];
+    const batchSize = 500;
+    for (let offset = 0; offset < uniqueIds.length; offset += batchSize) {
+      const batch = uniqueIds.slice(offset, offset + batchSize);
+      const [batchRows] = await this.pool.execute(
+        `SELECT * FROM user_identities WHERE user_id IN (${batch.map(() => '?').join(', ')}) ORDER BY user_id ASC, created_at ASC`,
+        batch
+      );
+      rows.push(...batchRows);
+    }
+    return rows;
+  }
+
   async update(id, identityData) {
     const fields = [];
     const values = [];
