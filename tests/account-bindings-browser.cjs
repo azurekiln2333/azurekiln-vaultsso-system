@@ -38,12 +38,74 @@ async function main() {
     const context = await browser.newContext({ locale: 'zh-CN' });
     await context.route('**/*', route => new URL(route.request().url()).origin === fixture.baseUrl ? route.continue() : route.abort());
     const page = await context.newPage();
+    async function settle() {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
+    async function openUser(entry, account, phone, { reload = false } = {}) {
+      const loaded = page.waitForResponse(response =>
+        new URL(response.url()).pathname === `/api/users/${encodeURIComponent(account.id)}`
+          && response.request().method() === 'GET');
+      const document = reload ? await page.reload() : await page.goto(fixture.baseUrl + entry);
+      assert.equal(document.status(), 200, 'the user detail entry serves the SPA');
+      await page.waitForURL(url => url.pathname === `/admin/users/${encodeURIComponent(account.id)}` && !url.hash);
+      await page.locator('main#adminMain[data-admin-route="user"]').waitFor({ state: 'visible' });
+      const response = await loaded;
+      assert.equal(response.status(), 200, 'the detail data loads successfully');
+      assert.equal((await response.json()).user.id, account.id);
+      // The ID/username prove applyUser has run, even when the expected phone is empty
+      // (the blank form rendered before the GET completes is not a loaded empty phone).
+      await page.waitForFunction(({ id, username, phone }) =>
+        document.getElementById('detailId')?.textContent === id
+          && document.getElementById('detailUsername')?.textContent === username
+          && document.getElementById('phoneInput')?.value === phone,
+      { id: account.id, username: account.username, phone });
+      await settle();
+    }
     async function saveUser() {
       const saved = page.waitForResponse(response =>
         /\/api\/users\/[^/?]+$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
+      await settle();
       await page.locator('#saveBtn').click();
-      assert.equal((await saved).status(), 200, 'admin user save succeeds');
-      await page.waitForFunction(() => document.getElementById('statusBar').textContent.includes('已保存'));
+      const response = await saved;
+      assert.equal(response.status(), 200, 'admin user save succeeds');
+      const { user } = await response.json();
+      await page.waitForFunction(({ id, phone, verified }) =>
+        document.getElementById('saveBtn')?.disabled === false
+          && document.getElementById('detailId')?.textContent === id
+          && document.getElementById('phoneInput')?.value === phone
+          && document.getElementById('phoneVerifiedInput')?.checked === verified
+          && document.getElementById('statusBar')?.textContent.includes('已保存'),
+      { id: user.id, phone: user.phoneNationalNumber || '', verified: Boolean(user.phoneVerified) });
+      await settle();
+    }
+    async function openBindings({ reload = false } = {}) {
+      const loaded = page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/api/admin/account-bindings' && response.request().method() === 'GET');
+      const document = reload ? await page.reload() : await page.goto(`${fixture.baseUrl}/account-bindings.html`);
+      assert.equal(document.status(), 200, 'the legacy bindings entry still serves the SPA');
+      await page.waitForURL(url => url.pathname === '/admin/bindings' && !url.search && !url.hash);
+      await page.locator('main#adminMain[data-admin-route="bindings"]').waitFor({ state: 'visible' });
+      const response = await loaded;
+      assert.equal(response.status(), 200);
+      const body = await response.json();
+      await page.waitForFunction(count => document.getElementById('bindingsAccounts')?.tagName === 'TBODY'
+        && document.getElementById('bindingsRefresh')?.disabled === false
+        && !document.querySelector('#bindingsAccounts .is-loading')
+        && document.querySelectorAll('#bindingsAccounts a[href^="/admin/users/"]').length === count,
+      body.accounts.length);
+      await settle();
+    }
+    async function expandAccount(id) {
+      const summary = page.locator('#bindingsAccounts > tr').filter({ has: page.locator(`a[href="/admin/users/${encodeURIComponent(id)}"]`) });
+      assert.equal(await summary.count(), 1, 'the requested account has one summary row');
+      const button = summary.locator('button[aria-expanded]');
+      if (await button.getAttribute('aria-expanded') !== 'true') await summary.getByRole('button', { name: '详情' }).click();
+      await settle();
+      assert.equal(await button.getAttribute('aria-expanded'), 'true');
+      const details = summary.locator('xpath=following-sibling::tr[1]');
+      assert.match(await details.getAttribute('class'), /adm-detail-row/);
+      await details.waitFor({ state: 'visible' });
+      return details;
     }
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -104,21 +166,20 @@ async function main() {
       await page.locator('[data-close-modal="phoneModal"]').first().click();
     }
 
-    await page.goto(`${fixture.baseUrl}/user.html?id=${encodeURIComponent(admin.id)}#phoneInput`);
-    await page.waitForFunction(() => document.getElementById('phoneInput')?.value === '13800138000');
+    await openUser(`/user.html?id=${encodeURIComponent(admin.id)}#phoneInput`, admin, '13800138000');
+    assert.equal(new URL(page.url()).searchParams.get('focus'), 'phone', 'the legacy phone anchor becomes a clean focus query');
     await page.locator('#phoneInput').fill('13600136000');
     const phoneSubmission = page.waitForRequest(request => request.url().endsWith(`/api/users/${admin.id}`) && request.method() === 'PUT');
     await saveUser();
     const submitted = (await phoneSubmission).postDataJSON();
     assert.equal(submitted.phoneCountryCode, '+86');
     assert.equal(submitted.phoneNumber, '13600136000');
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('phoneInput')?.value === '13600136000');
+    await openUser('', admin, '13600136000', { reload: true });
     assert.equal((await fixture.User.findById(admin.id)).phone_e164, '+8613600136000');
 
-    await page.goto(`${fixture.baseUrl}/user.html?id=${encodeURIComponent(target.id)}#phoneInput`);
-    assert.ok(page.url().includes('/user.html'), `Unexpected admin navigation: ${page.url()}`);
-    await page.waitForFunction(() => document.getElementById('phoneInput')?.value === '13700137000');
+    await openUser(`/user.html?id=${encodeURIComponent(target.id)}#phoneInput`, target, '13700137000');
+    assert.equal(new URL(page.url()).pathname, `/admin/users/${encodeURIComponent(target.id)}`, `Unexpected admin navigation: ${page.url()}`);
+    assert.equal(new URL(page.url()).searchParams.get('focus'), 'phone');
     await page.waitForFunction(() => document.activeElement?.id === 'phoneInput');
 
     // Phone verified checkbox mirrors the saved value and cannot carry the old verification onto a new number.
@@ -126,8 +187,10 @@ async function main() {
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), false, 'A new number starts unverified even though this account previously had no verification');
     assert.equal(await page.locator('#phoneVerifiedInput').isDisabled(), false, 'A bound number allows the verification checkbox');
     await page.locator('#phoneInput').fill('13900139000');
+    await settle();
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), false, 'Editing the number keeps the checkbox clear');
     await page.locator('#phoneVerifiedInput').check();
+    await settle();
     const verifiedSubmission = page.waitForRequest(request => request.url().endsWith(`/api/users/${target.id}`) && request.method() === 'PUT');
     await saveUser();
     const verifiedBody = (await verifiedSubmission).postDataJSON();
@@ -137,8 +200,7 @@ async function main() {
     assert.equal(verifiedRecord.phone_verified, true, 'Checking the box verifies the saved number');
     const verifiedAt = verifiedRecord.phone_verified_at;
     assert.ok(verifiedAt, 'Verification records a timestamp');
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('phoneInput').value === '13900139000');
+    await openUser('', target, '13900139000', { reload: true });
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), true, 'Reload shows the persisted verification');
     // Resubmitting the unchanged verified number keeps its timestamp.
     await saveUser();
@@ -146,14 +208,14 @@ async function main() {
 
     // Editing the number resets the displayed verification so it cannot silently carry over.
     await page.locator('#phoneInput').fill('13900139001');
+    await settle();
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), false, 'A changed number clears the displayed checkbox');
     await saveUser();
     const changedRecord = await fixture.User.findById(target.id);
     assert.equal(changedRecord.phone_e164, '+8613900139001');
     assert.equal(changedRecord.phone_verified, false, 'Changing the number without re-checking clears verification');
     assert.equal(changedRecord.phone_verified_at, null);
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('phoneInput').value === '13900139001');
+    await openUser('', target, '13900139001', { reload: true });
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), false, 'Reload shows the cleared verification');
 
     // Unchecking a verified number persists as unchecked.
@@ -167,30 +229,30 @@ async function main() {
 
     // Emptying the number disables and clears the checkbox, and cannot invent a verification.
     await page.locator('#phoneInput').fill('');
+    await page.waitForFunction(() => document.getElementById('phoneVerifiedInput')?.disabled
+      && !document.getElementById('phoneVerifiedInput').checked);
     assert.equal(await page.locator('#phoneVerifiedInput').isDisabled(), true, 'An empty number disables the checkbox');
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), false, 'An empty number clears the checkbox');
     await saveUser();
     assert.equal((await fixture.User.findById(target.id)).phone_e164, null);
     assert.equal((await fixture.User.findById(target.id)).phone_verified, false);
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('phoneInput').value === '');
+    await openUser('', target, '', { reload: true });
     assert.equal(await page.locator('#phoneVerifiedInput').isDisabled(), true, 'Reload keeps the checkbox disabled without a number');
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), false);
 
     // Restore a verified number for the screenshot state.
     await page.locator('#phoneInput').fill('13900139000');
+    await page.waitForFunction(() => document.getElementById('phoneVerifiedInput')?.disabled === false);
     await page.locator('#phoneVerifiedInput').check();
     await saveUser();
     assert.equal((await fixture.User.findById(target.id)).phone_verified, true);
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('phoneInput').value === '13900139000');
+    await openUser('', target, '13900139000', { reload: true });
     assert.equal(await page.locator('#phoneVerifiedInput').isChecked(), true);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => { document.getElementById('adminMain').scrollTop = 0; });
     await page.screenshot({ path: path.join(artifacts, 'admin-phone-390.png'), fullPage: true, animations: 'disabled' });
 
-    await page.goto(`${fixture.baseUrl}/account-bindings.html`);
-    await page.waitForLoadState('networkidle');
-    assert.equal(await page.locator('#bindingsAccounts').locator('a[href*="user.html"]').count(), 0);
+    await openBindings();
+    assert.equal(await page.locator('#bindingsAccounts').locator('a[href^="/admin/users/"]').count(), 0);
     const providers = new OidcProviderModel(fixture.pool);
     const identities = new ExternalIdentityModel(fixture.pool);
     for (const app of ['one', 'two']) {
@@ -212,22 +274,41 @@ async function main() {
     const otherApp = await fixture.client();
     await fixture.Client.update(otherApp.id, { name: 'Other User Only' });
     assert.equal((await fixture.exchange(otherApp, await fixture.authorize(target, otherApp))).status, 200);
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('bindingsAccounts').textContent.includes('openid-two'));
+    await openBindings({ reload: true });
+    assert.ok((await page.locator('#bindingsAccounts').innerText()).includes('openid-two'));
     assert.ok((await page.locator('#bindingsAccounts').innerText()).includes('Browser Notes'));
     assert.ok((await page.locator('#bindingsAccounts').innerText()).includes('Other User Only'));
+    const details = await expandAccount(admin.id);
+    for (const app of usedApps) {
+      assert.equal(await details.locator(`[data-client-id="${app.id}"]`).count(), 1, 'expanded details retain each application Client ID');
+      assert.ok((await details.locator(`[data-client-id="${app.id}"]`).innerText()).includes(app.name));
+    }
+    const detailText = await details.innerText();
+    assert.match(detailText, /OpenID · App[\s\S]*openid-one/);
+    assert.match(detailText, /OpenID · App[\s\S]*openid-two/);
+    assert.match(detailText, /UnionID · 主体[\s\S]*shared-union-id/);
+    assert.ok(detailText.includes('app-one') && detailText.includes('app-two'), 'both Huawei app identifiers remain inspectable');
+    assert.ok(detailText.includes('browser-subject'), 'the trusted subject grouping is visible inside details');
     for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await page.screenshot({ path: path.join(artifacts, `account-bindings-${viewport.width}.png`), fullPage: true, animations: 'disabled' });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Bindings page fits viewport');
     }
     await page.locator('#bindingsSearch').fill('does-not-exist');
-    assert.equal(await page.locator('#bindingsAccounts').locator('a[href*="user.html"]').count(), 0);
+    await page.waitForFunction(() => document.querySelectorAll('#bindingsAccounts a[href^="/admin/users/"]').length === 0);
+    assert.equal(await page.locator('#bindingsAccounts').locator('a[href^="/admin/users/"]').count(), 0);
     await page.locator('#bindingsSearch').fill('openid-one');
-    await page.waitForFunction(() => document.getElementById('bindingsAccounts').textContent.includes('openid-one'));
-    assert.ok((await page.locator('#bindingsAccounts').innerText()).includes('openid-two'), 'Search preserves account-level app relationships');
+    await page.waitForFunction(() => document.querySelectorAll('#bindingsAccounts a[href^="/admin/users/"]').length === 1
+      && document.getElementById('bindingsAccounts').textContent.includes('openid-one'));
+    const searchedDetails = await expandAccount(admin.id);
+    assert.ok((await searchedDetails.innerText()).includes('openid-two'), 'Search preserves account-level app relationships');
+    assert.ok((await searchedDetails.innerText()).includes('shared-union-id'), 'identifier search keeps the matching account UnionID');
     await page.locator('#bindingsSearch').fill('Browser Notes');
-    assert.equal(await page.locator('#bindingsAccounts a[href*="user.html"]').count(), 1);
+    await settle();
+    await page.waitForFunction(() => document.querySelectorAll('#bindingsAccounts a[href^="/admin/users/"]').length === 1
+      && document.getElementById('bindingsAccounts').textContent.includes('Browser Calendar')
+      && !document.getElementById('bindingsAccounts').textContent.includes('Other User Only'));
+    assert.equal(await page.locator('#bindingsAccounts a[href^="/admin/users/"]').count(), 1);
     assert.ok((await page.locator('#bindingsAccounts').innerText()).includes('Browser Calendar'), 'App search keeps all applications of the matching user');
     assert.ok(!(await page.locator('#bindingsAccounts').innerText()).includes('Other User Only'));
     assert.ok(!(await page.locator('body').innerText()).includes('test-only-secret'));

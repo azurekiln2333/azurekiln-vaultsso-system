@@ -17,9 +17,9 @@ async function screenshot(page, name) {
   await session.detach();
 }
 
-async function state(surface) {
-  return surface.evaluate(() => {
-    const icons = [...document.querySelectorAll('.material-symbols-outlined')].map(icon => {
+async function state(surface, selector = '.material-symbols-outlined') {
+  return surface.evaluate(selector => {
+    const icons = [...document.querySelectorAll(selector)].map(icon => {
       const box = icon.getBoundingClientRect();
       const style = getComputedStyle(icon);
       return { text: icon.textContent.trim(), width: box.width, height: box.height,
@@ -29,7 +29,7 @@ async function state(surface) {
       ready: document.documentElement.classList.contains('vaultsso-icons-ready'),
       fontStatus: document.fonts?.status,
       loadedFaces: [...(document.fonts || [])].filter(face => face.family.includes('Material Symbols') && face.status === 'loaded').length };
-  });
+  }, selector);
 }
 
 function assertHidden(result, label, maximumOverflow = 1) {
@@ -42,9 +42,9 @@ function assertHidden(result, label, maximumOverflow = 1) {
   if (maximumOverflow !== null) assert.ok(result.overflow <= maximumOverflow, `${label}: no page overflow`);
 }
 
-async function assertLoaded(surface, label, maximumOverflow = 1) {
+async function assertLoaded(surface, label, maximumOverflow = 1, selector = '.material-symbols-outlined') {
   await surface.waitForFunction(() => document.documentElement.classList.contains('vaultsso-icons-ready'));
-  const result = await state(surface);
+  const result = await state(surface, selector);
   assert.ok(result.loadedFaces > 0, `${label}: the real icon face loaded`);
   assert.ok(result.icons.length > 0, `${label}: icons exist`);
   for (const icon of result.icons) {
@@ -93,7 +93,11 @@ async function dynamicProbe(page, expectedVisibility) {
     const label = document.createElement('span');
     label.textContent = 'Dynamic action';
     button.append(icon, label);
-    document.body.append(button);
+    // Docs now scroll inside their inset; a probe appended after the full-height app
+    // would be outside the usable viewport rather than exercising the actual content.
+    const docs = document.getElementById('docsContent');
+    if (docs) docs.prepend(button);
+    else document.body.append(button);
   });
   const result = await page.locator('#iconFontDynamicProbe .material-symbols-outlined').evaluate(icon => {
     const style = getComputedStyle(icon);
@@ -233,10 +237,11 @@ async function main() {
       const warmContext = await browser.newContext({ viewport, locale: 'zh-CN' });
       const warmPage = await warmContext.newPage();
       await warmPage.goto(`${f.baseUrl}/api-docs.html`);
-      // Existing long documentation text overflows at narrow widths; compare unchanged
-      // document width here while continuing to enforce one-em icon slots.
+      await warmPage.locator('#docsContent [data-docs-section]').first().waitFor({ state: 'visible' });
+      // Keep the existing documentation-width comparison while enforcing one-em icon slots.
       const immediate = await assertLoaded(warmPage, `documentation immediate ${width}`, null);
       await warmPage.goto(`${f.baseUrl}/api-docs.html?icon-font-warm=1`);
+      await warmPage.locator('#docsContent [data-docs-section]').first().waitFor({ state: 'visible' });
       const warm = await assertLoaded(warmPage, `documentation warm ${width}`, null);
       assert.equal(warm.overflow, immediate.overflow, 'warm font loading does not widen existing documentation content');
       const timing = await warmPage.evaluate(fontPath => performance.getEntriesByType('resource')
@@ -252,23 +257,42 @@ async function main() {
 
       const shell = await fontContext(browser, f, viewport, 'delayed', login.cookie);
       const shellPage = await shell.context.newPage();
-      await shellPage.goto(`${f.baseUrl}/admin.html`, { waitUntil: 'domcontentloaded' });
-      await shellPage.locator('#adminFrame').waitFor();
-      const frame = await (await shellPage.locator('#adminFrame').elementHandle()).contentFrame();
-      await frame.locator('tbody tr').first().waitFor();
-      const shellPending = await state(shellPage);
-      const framePending = await state(frame);
+      const shellErrors = [];
+      shellPage.on('pageerror', error => shellErrors.push(error.message));
+      await shellPage.goto(`${f.baseUrl}/admin/users`, { waitUntil: 'domcontentloaded' });
+      await shellPage.locator('main#adminMain[data-admin-route="users"]').waitFor({ state: 'visible' });
+      await shellPage.locator('#userTableBody tr[data-user-id]').first().waitFor();
+      await shellPage.waitForFunction(() => document.getElementById('refreshBtn')?.disabled === false
+        && document.fonts.status === 'loading');
+      assert.ok(shell.requests() > 0, 'the admin document holds an actual font response');
+      assert.equal(await shellPage.locator('#adminFrame').count(), 0, 'the SPA has no admin iframe');
+      const shellIcons = '#adminTopbar .material-symbols-outlined, #adminSidebar .material-symbols-outlined';
+      const pageIcons = '#adminMain .material-symbols-outlined';
+      const dialogIcons = '#importModal .material-symbols-outlined';
+      const shellPending = await state(shellPage, shellIcons);
+      const pagePending = await state(shellPage, pageIcons);
       assertHidden(shellPending, `admin shell delayed ${width}`);
-      assertHidden(framePending, `admin iframe delayed ${width}`);
-      assert.equal(await frame.locator('#importBtn').isVisible(), true, 'iframe action label stays available');
+      assertHidden(pagePending, `admin users delayed ${width}`);
+      assert.equal(await shellPage.locator('#importBtn').isVisible(), true, 'the page action label stays available before font success');
       await screenshot(shellPage, `admin-delayed-${width}`);
+      await shellPage.locator('#importBtn').click();
+      await shellPage.locator('#importModal').waitFor({ state: 'visible' });
+      const dialogPending = await state(shellPage, dialogIcons);
+      assertHidden(dialogPending, `dynamic import dialog delayed ${width}`);
+      assert.equal(await shellPage.locator('#importSubmitBtn').isVisible(), true, 'dynamic dialog actions remain usable while icons are hidden');
+      await shellPage.locator('#importCloseBtn').click();
+      await shellPage.locator('#importModal').waitFor({ state: 'detached' });
       shell.release();
-      await assertLoaded(shellPage, `admin shell loaded ${width}`);
-      await assertLoaded(frame, `admin iframe loaded ${width}`);
-      await frame.locator('#importBtn').click();
-      await frame.locator('#importModal').waitFor({ state: 'visible' });
+      const shellLoaded = await assertLoaded(shellPage, `admin shell loaded ${width}`, 1, shellIcons);
+      const pageLoaded = await assertLoaded(shellPage, `admin users loaded ${width}`, 1, pageIcons);
+      await shellPage.locator('#importBtn').click();
+      await shellPage.locator('#importModal').waitFor({ state: 'visible' });
+      const dialogLoaded = await assertLoaded(shellPage, `dynamic import dialog loaded ${width}`, 1, dialogIcons);
+      assert.equal(await shellPage.locator('#importSubmitBtn').isVisible(), true, 'the import action survives the font transition');
       await screenshot(shellPage, `admin-loaded-${width}`);
-      evidence.push({ case: 'real admin shell and iframe delayed/released font', width, shellPending, framePending });
+      assert.deepEqual(shellErrors, [], 'the SPA and teleported dialog execute without page errors');
+      evidence.push({ case: 'real admin SPA shell, page and dynamic dialog delayed/released font', width,
+        shellPending, pagePending, dialogPending, shellLoaded, pageLoaded, dialogLoaded });
       await shell.context.close();
 
       const profile = await fontContext(browser, f, viewport, 'delayed', login.cookie);
@@ -305,6 +329,7 @@ async function main() {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(`${f.baseUrl}/api-docs.html`);
+      await page.locator('#docsContent [data-docs-section]').first().waitFor({ state: 'visible' });
       const result = await state(page);
       assertHidden(result, `simulated ${mode}`, null);
       await dynamicProbe(page, 'hidden');
@@ -315,7 +340,7 @@ async function main() {
       await context.close();
     }
     fs.writeFileSync(path.join(artifacts, 'browser-evidence.json'), JSON.stringify(evidence, null, 2));
-    console.log('Icon font browser checks passed: actual delayed/released and rejected woff2, font-set readiness is not success, immediate/warm documentation, dynamic icons and usable actions, admin shell/iframe, profile avatar full overlay and centered glyph through hover/focus/click at zoom 1/2 on desktop/mobile; separate empty-face/unsupported-API/missing-stylesheet simulations');
+    console.log('Icon font browser checks passed: actual delayed/released and rejected woff2, font-set readiness is not success, immediate/warm documentation, dynamic icons and usable actions, admin SPA shell/page/teleported dialog, profile avatar full overlay and centered glyph through hover/focus/click at zoom 1/2 on desktop/mobile; separate empty-face/unsupported-API/missing-stylesheet simulations');
   } finally {
     if (browser) await browser.close();
     await f.close();

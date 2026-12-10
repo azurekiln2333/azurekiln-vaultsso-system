@@ -183,14 +183,54 @@ async function main() {
           `${name}: horizontal overflow at ${viewport.width}px`);
         await target.screenshot({ path: path.join(ARTIFACTS, `${name}-${viewport.tag}-${viewport.width}.png`) });
       }
+      async function settle() {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      }
+      async function openUsersPage() {
+        const loaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/users'
+          && response.request().method() === 'GET');
+        const response = await page.goto(`${f.baseUrl}/users.html`);
+        assert.equal(response.status(), 200, 'the legacy users entry still serves the SPA');
+        await page.waitForURL(url => url.pathname === '/admin/users' && !url.search && !url.hash);
+        await page.locator('main#adminMain[data-admin-route="users"]').waitFor({ state: 'visible' });
+        const usersResponse = await loaded;
+        assert.equal(usersResponse.status(), 200, 'the actual user list loads before import');
+        const users = await usersResponse.json();
+        await page.waitForFunction(count => document.querySelectorAll('#userTableBody tr[data-user-id]').length === Math.min(count, 50)
+          && document.getElementById('refreshBtn')?.disabled === false, users.length);
+        await page.locator('#importBtn').waitFor({ state: 'visible' });
+        await settle();
+        assert.equal(await page.locator('#importModal').count(), 0, 'a closed Teleport modal is absent from the DOM');
+      }
       async function openImportDialog() {
+        assert.equal(await page.locator('#importModal').count(), 0, 'only an open import dialog exists');
         await page.locator('#importBtn').click();
         await page.locator('#importModal').waitFor({ state: 'visible' });
         await page.locator('#importSubmitBtn').waitFor({ state: 'visible' });
+        await page.waitForFunction(() => {
+          const modal = document.querySelector('#importModal [role="dialog"]');
+          if (!modal) return false;
+          const rect = modal.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0
+            && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1;
+        });
+        const backdrop = await page.locator('#importModal').evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return { teleported: node.parentElement === document.body, left: rect.left, top: rect.top,
+            right: rect.right, bottom: rect.bottom, backdropHit: document.elementFromPoint(2, 2) === node };
+        });
+        assert.equal(backdrop.teleported, true, 'the open import modal is teleported outside adminMain');
+        assert.ok(backdrop.left <= 0 && backdrop.top <= 0 && backdrop.right >= viewport.width
+          && backdrop.bottom >= viewport.height, 'the backdrop covers the viewport');
+        assert.equal(backdrop.backdropHit, true, 'the outside-click target is the backdrop, not a dialog control');
+        await page.locator('#importModal').click({ position: { x: 2, y: 2 } });
+        await settle();
+        assert.equal(await page.locator('#importModal').isVisible(), true, 'clicking outside must not dismiss the import dialog');
       }
       async function closeImportDialog() {
         await page.locator('#importCloseBtn').click();
-        await page.locator('#importModal').waitFor({ state: 'hidden' });
+        await page.locator('#importModal').waitFor({ state: 'detached' });
+        assert.equal(await page.locator('#importModal').count(), 0, 'the explicit close removes the Teleport modal');
       }
       // Settle on a final result: the submit action must be enabled again and the text must
       // no longer be the "正在导入..." placeholder (that placeholder is itself non-empty).
@@ -215,6 +255,9 @@ async function main() {
       }
       async function uploadFile(name, buffer) {
         await page.locator('#importFileInput').setInputFiles({ name, mimeType: 'application/json', buffer });
+        await page.waitForFunction(name => document.getElementById('importSourceHint')?.textContent.includes(name)
+          && document.getElementById('importContent')?.value === '', name);
+        await settle();
       }
       async function importFile(name, buffer) {
         await openImportDialog();
@@ -235,7 +278,8 @@ async function main() {
       }
       async function adminRowText(username) {
         await page.locator('#searchInput').fill(username);
-        const row = page.locator('#userTableBody tr', { hasText: username }).first();
+        await settle();
+        const row = page.locator('#userTableBody tr[data-user-id]', { hasText: username }).first();
         await row.waitFor({ state: 'visible' });
         return row.innerText();
       }
@@ -285,8 +329,7 @@ async function main() {
         'the old JSON-wrapped payload must exceed the global 100KiB limit for this regression to be meaningful');
 
       // ── 1. The 97KiB file uploads as its own bytes, with no record-count cap in the UI ──
-      await page.goto(`${f.baseUrl}/users.html`);
-      await page.locator('#importBtn').waitFor({ state: 'visible' });
+      await openUsersPage();
       await openImportDialog();
 
       const limitsText = await page.locator('#importLimits').innerText();
@@ -331,8 +374,7 @@ async function main() {
         conflictUsername: conflictUserA.username,
         conflictEmail: conflictUserB.email
       });
-      await page.goto(`${f.baseUrl}/users.html`);
-      await page.locator('#importBtn').waitFor({ state: 'visible' });
+      await openUsersPage();
       const mixedElapsed = await importFile('mixed-email.json', mixed.buffer);
       const mixedText = await page.locator('#importResult').innerText();
 
@@ -401,6 +443,8 @@ async function main() {
       assert.match(await adminRowText(`${mixed.prefix}-real`), /已验证/,
         'a real, verified email must keep its 已验证 badge');
       await page.locator('#searchInput').fill('');
+      await page.waitForFunction(() => document.querySelectorAll('#userTableBody tr[data-user-id]').length === 50);
+      await settle();
       await screenshot(page, 'admin-unbound-email');
       console.log(`[${viewport.tag}] mixed import: 15 rows -> created 8 (6 unbound), skipped 7, ${mixedElapsed}ms`);
 
@@ -458,8 +502,7 @@ async function main() {
       const bulkUnboundTag = `${bulk.prefix}-0051`;
       assert.equal(bulk.rows[50].email, undefined, 'the bulk file must contain rows without an email');
 
-      await page.goto(`${f.baseUrl}/users.html`);
-      await page.locator('#importBtn').waitFor({ state: 'visible' });
+      await openUsersPage();
       const bulkElapsed = await importFile('bulk-2501.json', bulk.buffer);
       const bulkText = await page.locator('#importResult').innerText();
       assert.match(bulkText, new RegExp(`成功导入\\s*${BULK_ROWS - 3}\\s*个用户`),
@@ -475,8 +518,7 @@ async function main() {
         'missing-email rows at scale must also receive the deterministic unbound address');
       assert.ok(!bulkUnbound.email_verified, 'bulk unbound accounts must not be verified');
       await screenshot(page, 'import-bulk-rows-success');
-      closeImportDialog();
-      await page.locator('#importModal').waitFor({ state: 'hidden' });
+      await closeImportDialog();
       console.log(`[${viewport.tag}] bulk first import: ${BULK_ROWS} rows -> created ${BULK_ROWS - 3} `
         + `(${BULK_UNBOUND_ROWS} unbound), skipped 3, ${bulkElapsed}ms`);
 
@@ -487,6 +529,7 @@ async function main() {
       await page.locator('#importSubmitBtn').click();
       await waitImportResult();
       const reimportElapsed = Date.now() - reimportStarted;
+      await resultSummaryInView();
       const reimportText = await page.locator('#importResult').innerText();
       assert.match(reimportText, /成功导入\s*0\s*个用户/,
         `a re-import must create nothing, saw: ${reimportText.slice(0, 200)}`);
@@ -498,8 +541,7 @@ async function main() {
         'a re-import with no created rows must not show an empty success group');
       await assertDetailsScrollable();
       await screenshot(page, 'import-bulk-rows-reimport');
-      closeImportDialog();
-      await page.locator('#importModal').waitFor({ state: 'hidden' });
+      await closeImportDialog();
       console.log(`[${viewport.tag}] bulk re-import: ${BULK_ROWS} rows -> created 0, `
         + `skipped ${BULK_ROWS}, ${reimportElapsed}ms`);
 
@@ -511,6 +553,9 @@ async function main() {
       ]);
       await uploadFile('ignored.json', Buffer.from('[]', 'utf8'));
       await page.locator('#importContent').fill(pasted);
+      await page.waitForFunction(() => document.getElementById('importFileInput')?.files.length === 0
+        && /粘贴内容|未使用任何文件/.test(document.getElementById('importSourceHint')?.textContent));
+      await settle();
       assert.equal(await page.locator('#importFileInput').inputValue(), '',
         'typing pasted content must clear the selected file');
       assert.match(await page.locator('#importSourceHint').innerText(), /粘贴内容|未使用任何文件/,
@@ -525,6 +570,7 @@ async function main() {
         'the pasted path must keep the {"content": ...} contract');
       assert.match(await page.locator('#importResult').innerText(), /成功导入\s*2\s*个用户/,
         'pasted import must succeed');
+      await resultSummaryInView();
       await screenshot(page, 'import-paste-success');
       await closeImportDialog();
 
@@ -540,6 +586,7 @@ async function main() {
       assert.match(oversizeText, /(过大|超出|不能超过|超过|限制)/,
         `the over-limit explanation must be visible, saw: ${oversizeText}`);
       assert.match(oversizeText, /10\s*(MB|MiB|M|兆)/i, 'the over-limit explanation must name the real limit');
+      await resultSummaryInView();
       await screenshot(page, 'import-oversize-blocked');
       await closeImportDialog();
 
@@ -553,6 +600,7 @@ async function main() {
         area.value = '中'.repeat(3500000);
         area.dispatchEvent(new Event('input', { bubbles: true }));
       });
+      await settle();
       const pasteSizes = await page.evaluate(() => {
         const text = document.getElementById('importContent').value;
         const payload = JSON.stringify({ content: text });
@@ -580,12 +628,12 @@ async function main() {
         'the hint must reflect the measured UTF-8 size of the pasted payload');
       const preserved = await page.evaluate(() => document.getElementById('importContent').value.length);
       assert.equal(preserved, 3500000, 'the blocked paste must be preserved so it can be split and retried');
+      await resultSummaryInView();
       await screenshot(page, 'import-paste-oversize-blocked');
       await closeImportDialog();
 
       // ── 8. A failed request preserves the selected source for retry ────────
-      await page.goto(`${f.baseUrl}/users.html`);
-      await page.locator('#importBtn').waitFor({ state: 'visible' });
+      await openUsersPage();
       await openImportDialog();
       await uploadFile('retry.json', file.buffer);
       await context.route('**/api/users/import', route =>
@@ -596,6 +644,7 @@ async function main() {
       assert.equal(importResponses.at(-1), 500, 'the forced failure must be the response the UI reports');
       const failureText = await page.locator('#importResult').innerText();
       assert.match(failureText, /(失败|重试)/, `the failure must be reported, saw: ${failureText}`);
+      await resultSummaryInView();
       const retryFiles = await page.locator('#importFileInput').evaluate(input =>
         input.files && input.files.length ? input.files[0].name : '');
       assert.equal(retryFiles, 'retry.json', 'the selected file must survive a failed request so it can be retried');

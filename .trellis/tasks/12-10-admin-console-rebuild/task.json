@@ -12,7 +12,7 @@
   "assignee": "lichengyu",
   "createdAt": "2026-12-10",
   "completedAt": null,
-  "branch": "main",
+  "branch": "feat/admin-vue-spa",
   "base_branch": "main",
   "worktree_path": null,
   "commit": null,

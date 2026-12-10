@@ -1,29 +1,28 @@
-# Design — admin console rebuild
+# Design — Round 2 admin SPA / Part 3 integration
 
-## Visual system ("ledger")
+This document supersedes the earlier ledger/iframe design. The reviewed Round 2 requirement set is in `prd.md`; the operational Part 3 contract is in `briefs/pi-backend-part3.md` and the user's subsequent docs-content commit gate.
 
-- Scoped tokens on `html[data-admin-shell], html[data-admin-page]`; base `--radius-*` tokens are overridden to 2–4px inside admin so Tailwind `rounded-*` and `napi-*` base rules collapse too.
-- Palette: warm neutral page `#f3f3f0`, white surfaces, hairline rules `#e3e3de` / `#cfcfc8`, ink `#18181a`, muted `#6f6f69`, one cobalt accent `#1f4fbf`; semantic ok/warn/bad tints only for status.
-- Type: Inter everywhere, 13px base, titles 18px/600, tabular numerals, monospace identifiers. Manrope extra-bold headings are dropped.
-- No gradients, glows, blur, hover lifts, icon tiles or colored stat strips. Shadows only on the account menu and dialogs.
+## Boundaries and ownership
 
-## Shell
+Claude owns the existing prepared UI: `views/admin/index.html`, `public/js/admin/**`, vendor runtime, admin stylesheet and docs template/renderer/styles. Part 3 adapts browser tests, validates backend list changes and authorization boundaries, packages the prepared work and iterates only from GitHub Actions evidence. No UI redesign, local npm/Node/test/build/syntax checks, production deployment, main push, force-push, history rewrite or unrelated-file staging is permitted.
 
-- Light sidebar (220px, collapsible to 52px icon rail with dark square tooltips) on a sunken surface; active item is a white "sheet" with a hairline border and accent icon. Monogram brand mark instead of gradient logo + SSO pill.
-- 48px white topbar: plain icon toggle, text breadcrumb (section / page), square segmented language switch, borderless account trigger with square avatar.
-- Same breakpoints as before (drawer < 1024px) so collapse/drawer JS contracts stay valid.
+## SPA and compatibility contracts
 
-## Pages
+- One guarded HTML entry serves legacy admin HTML paths and `/admin`, `/admin/*`. The router maps legacy entries to clean History-API URLs, including user detail IDs, phone focus and security tabs; navigation does not create another document.
+- Vue runtime plus htm uses external same-origin scripts under the production CSP, with no compiler/build step. `public/js/admin/package.json` supplies the nested ESM scope for file-based CI syntax checks without changing server CommonJS.
+- `main#adminMain[data-admin-route]` identifies the active page; data responses and rendered fields/rows establish readiness. Loading-count status chatter is not a readiness contract.
+- Existing sort/action/form selectors remain. Users sort the complete filtered list before pagination (default 50; 20/50/100 sizes). Security renders only the active tab. Import and client dialogs are Teleported only while open and do not dismiss on backdrop clicks. Bindings use account summary rows with expandable per-app/provider identifiers.
 
-- Page header: title + one-line description + actions, closed by a hairline rule (no card, no eyebrow pill).
-- Stats: one ruled strip with label/value cells (`.admin-stat-grid` / `.admin-stat`), no icons.
-- Lists: toolbar lives inside the table panel; dense 13px rows, compact text-weight row actions.
-- Clients: master–detail — ruled client rows (template rewritten, same `data-role`/`data-action` hooks) next to a fixed-width editor.
-- Security: vertical section index on the left (`.admin-settings-index`, same anchors) + stacked sections; toggles become checkbox rows; audit log is a ruled feed.
-- User detail: summary panel without cover banner, ruled key/value facts instead of stat cards, editor on the right.
-- SMTP / bindings / import dialog restyled on the same primitives.
+## Backend data flow
 
-## Compatibility
+`User.findAll` preserves its safe explicit projection and adds status. The shared serializer emits deleted only for tombstones, active otherwise. User list identities use deduplicated parameterized IN batches of at most 500 and group back into original user order. Bindings batch only safe user summary columns, retaining relation/account order and the accounts envelope. No migration, public-client/OAuth scope change or authentication policy change is introduced.
 
-- Keep every ID, data attribute, JS-written class name and i18n key. `admin-sort-arrow::before` keeps ▲/▼ content. `.napi-table-scroll` keeps `overflow-x: auto`; no element may widen the document at 390px.
-- Only Tailwind utilities already present in `vaultsso-utilities.css` remain in markup; new layout uses admin classes.
+## Documentation delivery
+
+The docs renderer consumes plain `window.VaultApiDocs` locale data through text nodes. The content owner provides zh/en/zh-TW and `research/pi-docs-report.md`. Never stage or commit `public/js/docs/api-docs-content.js` before that report exists. Even after completion, deliver the content in its own commit and push, separate from the other prepared changes.
+
+## Verification, rollout and rollback
+
+Only GitHub Actions verifies syntax/backend, every browser suite, deployment ZIP and nonpublishing runtime image. Preserve failures and screenshot/log evidence; no weakened assertions to mask a product regression. Feature branches intentionally skip the publishing image job. Commits/pushes are restricted to `feat/admin-vue-spa` on remote `github`; a later merge/publish is outside Part 3. Rollback uses new revert commits, never destructive reset or rewritten history.
+
+Static-review observations (cached stale detail security fields, tombstone action UX, pre-existing incomplete list security projection, mixed-case deep-link behavior) are recorded in research. They are not silently fixed or declared runtime-proven by this integration step.

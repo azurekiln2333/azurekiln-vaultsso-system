@@ -224,7 +224,27 @@ test('admin APIs and static pages reject unauthenticated and ordinary users', as
     assert.equal((await f.request(route, { cookie: login.cookie })).status, 403, route);
   }
   for (const route of ['/apps.html', '/Apps.HTML', '/%61pps.html', '/%2e/apps.html', '/security.html']) {
-    assert.notEqual((await f.request(route)).status, 200, route);
+    assert.notEqual((await f.request(route)).status, 200, `${route}: anonymous users cannot load admin pages`);
+    assert.notEqual((await f.request(route, { cookie: login.cookie })).status, 200, `${route}: ordinary users cannot load admin pages`);
+  }
+  for (const route of ['/admin', '/admin/', '/admin/users', `/admin/users/${encodeURIComponent(user.id)}`, '/admin/security/phone']) {
+    const anonymous = await f.request(route);
+    const ordinary = await f.request(route, { cookie: login.cookie });
+    assert.equal(anonymous.status, 302, `${route}: anonymous entry redirects to login`);
+    assert.equal(anonymous.headers.get('location'), '/oauth2/authorize', route);
+    assert.equal(ordinary.status, 302, `${route}: ordinary users cannot load the admin entry`);
+    const denied = new URL(ordinary.headers.get('location'), f.baseUrl);
+    assert.equal(denied.pathname, '/oauth2/error', route);
+    assert.equal(denied.searchParams.get('error'), 'access_denied', route);
+  }
+  const admin = await f.user('admin');
+  const adminLogin = await f.login(admin);
+  for (const route of ['/admin', '/admin/', '/admin/users', `/admin/users/${encodeURIComponent(user.id)}`, '/admin/security/phone']) {
+    const allowed = await f.request(route, { cookie: adminLogin.cookie });
+    assert.equal(allowed.status, 200, `${route}: administrators receive the SPA, not a blanket rejection`);
+    assert.match(allowed.headers.get('content-type'), /text\/html/);
+    assert.match(allowed.body, /id="adminApp"/);
+    assert.match(allowed.body, /type="module" src="\/js\/admin\/main\.js\?/);
   }
   assert.equal((await f.request('/callback?code=%3Cscript%3Ebad%3C/script%3E')).status, 404);
 });

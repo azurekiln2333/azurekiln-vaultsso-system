@@ -20,11 +20,11 @@ test('deployment ZIP contains separate phone scripts and styles with matching so
     assert.ok(entries.includes(sdk.slice('file:'.length)), 'the official SDK tarball must be available to npm ci in the archive');
     assert.equal(lock.packages[''].dependencies['@azurekiln/moderation-client'], sdk);
     assert.equal(lock.packages['node_modules/@azurekiln/moderation-client'].resolved, sdk);
-    for (const file of ['views/account/profile.html', 'views/admin/user.html', 'views/page-registry.js', 'public/js/pages/account/profile.js', 'public/js/pages/admin/user.js',
+    for (const file of ['views/account/profile.html', 'views/admin/index.html', 'views/page-registry.js', 'public/js/pages/account/profile.js', 'public/js/admin/main.js',
       'public/css/vaultsso-profile.css', '.env.example', 'scripts/init-db.js', 'models/User.js']) {
       assert.ok(entries.includes(file), `${file} must be included`);
     }
-    for (const file of ['views/account/profile.html', 'views/admin/user.html', 'public/js/pages/account/profile.js', 'public/js/pages/admin/user.js']) {
+    for (const file of ['views/account/profile.html', 'views/admin/index.html', 'public/js/pages/account/profile.js', 'public/js/admin/main.js']) {
       assert.equal(tools.read(output, file), fs.readFileSync(path.join(root, file), 'utf8'));
     }
     assert.equal(result.backup, undefined);

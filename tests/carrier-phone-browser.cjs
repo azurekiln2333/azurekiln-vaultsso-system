@@ -185,8 +185,47 @@ async function main() {
     {
       const { context, page, errors } = await newSession({ viewport: VIEWPORTS[0] });
       await signIn(page, admin);
-      await page.goto(`${f.baseUrl}/security.html`);
-      await page.locator('#savePhoneAuthBtn').waitFor({ state: 'visible' });
+      async function settleAdmin() {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      }
+      async function openPhoneSettings({ reload = false } = {}) {
+        const loaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/phone-auth'
+          && response.request().method() === 'GET');
+        const document = reload ? await page.reload() : await page.goto(`${f.baseUrl}/security.html#phone-auth`);
+        assert.equal(document.status(), 200, 'the legacy security entry still serves the SPA');
+        await page.waitForURL(url => url.pathname === '/admin/security/phone' && !url.search && !url.hash);
+        await page.locator('main#adminMain[data-admin-route="security"]').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('a[data-tab="phone"]').getAttribute('aria-selected'), 'true');
+        assert.equal(await page.locator('#turnstileSiteKey').count(), 0, 'only the active security tab renders its fields');
+        const response = await loaded;
+        assert.equal(response.status(), 200);
+        const config = await response.json();
+        await page.waitForFunction(config => document.getElementById('phoneAuthReadiness')?.textContent.trim() !== '加载中'
+          && document.getElementById('phoneAuthAccessKeyId')?.value === (config.accessKeyId || '')
+          && document.getElementById('phoneAuthH5Enabled')?.checked === Boolean(config.h5Enabled)
+          && document.getElementById('phoneAuthSmsEnabled')?.checked === Boolean(config.smsEnabled), config);
+        await page.locator('#savePhoneAuthBtn').waitFor({ state: 'visible' });
+        await settleAdmin();
+      }
+      async function savePhoneSettings() {
+        const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/phone-auth'
+          && response.request().method() === 'PUT');
+        const reloaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/phone-auth'
+          && response.request().method() === 'GET');
+        await settleAdmin();
+        await page.locator('#savePhoneAuthBtn').click();
+        assert.equal((await saved).status(), 200, 'the admin save reaches the guarded route');
+        const response = await reloaded;
+        assert.equal(response.status(), 200, 'saved settings are read back');
+        const config = await response.json();
+        await page.waitForFunction(config => document.getElementById('savePhoneAuthBtn')?.disabled === false
+          && document.getElementById('phoneAuthH5Enabled')?.checked === Boolean(config.h5Enabled)
+          && document.getElementById('phoneAuthSmsEnabled')?.checked === Boolean(config.smsEnabled)
+          && document.getElementById('phoneAuthAccessKeySecret')?.value === ''
+          && document.getElementById('statusBar')?.classList.contains('admin-status-success'), config);
+        await settleAdmin();
+      }
+      await openPhoneSettings();
 
       // Nothing configured yet: the readiness badge reports "not enabled".
       await page.waitForFunction(() => document.getElementById('phoneAuthReadiness').textContent.trim() === '未启用');
@@ -203,10 +242,7 @@ async function main() {
       await page.locator('#phoneAuthSmsSignName').fill('Example');
       await page.locator('#phoneAuthSmsTemplateCode').fill('SMS_000001');
 
-      const saved = page.waitForResponse(response => response.url().endsWith('/api/admin/phone-auth')
-        && response.request().method() === 'PUT');
-      await page.locator('#savePhoneAuthBtn').click();
-      assert.equal((await saved).status(), 200, 'the admin save reaches the guarded route');
+      await savePhoneSettings();
 
       // The page reloads its own state after saving, so the badge must already be complete.
       await page.waitForFunction(() => document.getElementById('phoneAuthReadiness').textContent.trim() === '配置完整');
@@ -219,8 +255,7 @@ async function main() {
       await page.screenshot({ path: path.join(ARTIFACTS, 'admin-configured-desktop.png'), fullPage: true });
 
       // A full reload must read the persisted, encrypted settings back.
-      await page.reload();
-      await page.locator('#savePhoneAuthBtn').waitFor({ state: 'visible' });
+      await openPhoneSettings({ reload: true });
       await page.waitForFunction(() => document.getElementById('phoneAuthReadiness').textContent.trim() === '配置完整');
       assert.equal(await page.locator('#phoneAuthH5Enabled').isChecked(), true);
       assert.equal(await page.locator('#phoneAuthSmsEnabled').isChecked(), true);
@@ -230,7 +265,7 @@ async function main() {
       assert.equal(await page.locator('#phoneAuthAccessKeySecret').inputValue(), '', 'the stored secret is not re-rendered');
 
       // Saving again with a blank secret preserves it; the badge stays complete.
-      await page.locator('#savePhoneAuthBtn').click();
+      await savePhoneSettings();
       await page.waitForFunction(() => document.getElementById('phoneAuthReadiness').textContent.trim() === '配置完整');
       const preserved = await f.request('/api/admin/phone-auth', {
         cookie: cookieHeader(await context.cookies())
@@ -240,13 +275,13 @@ async function main() {
       // Explicitly verifying readiness is honest: turning off every channel flips the badge.
       await page.locator('#phoneAuthH5Enabled').uncheck();
       await page.locator('#phoneAuthSmsEnabled').uncheck();
-      await page.locator('#savePhoneAuthBtn').click();
+      await savePhoneSettings();
       await page.waitForFunction(() => document.getElementById('phoneAuthReadiness').textContent.trim() === '未启用');
 
       // Restore the working configuration for the login stages below.
       await page.locator('#phoneAuthH5Enabled').check();
       await page.locator('#phoneAuthSmsEnabled').check();
-      await page.locator('#savePhoneAuthBtn').click();
+      await savePhoneSettings();
       await page.waitForFunction(() => document.getElementById('phoneAuthReadiness').textContent.trim() === '配置完整');
 
       assert.deepEqual(errors, []);

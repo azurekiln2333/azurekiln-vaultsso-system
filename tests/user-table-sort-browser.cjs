@@ -144,16 +144,25 @@ async function settle(page) {
 }
 
 async function openUsersPage(page, f) {
-  await page.goto(`${f.baseUrl}/users.html`);
-  await page.waitForFunction(() => {
-    const bar = document.getElementById('statusBar');
-    return Boolean(bar) && /已加载/.test(bar.textContent) && document.querySelectorAll('#userTableBody tr').length > 0;
-  }, null, { timeout: 15000 });
+  const loaded = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/users' && response.request().method() === 'GET');
+  const document = await page.goto(`${f.baseUrl}/users.html`);
+  assert.equal(document.status(), 200, 'the legacy users entry still serves the SPA');
+  await page.waitForURL(url => url.pathname === '/admin/users' && !url.search && !url.hash);
+  await page.locator('main#adminMain[data-admin-route="users"]').waitFor({ state: 'visible' });
+  const response = await loaded;
+  assert.equal(response.status(), 200, 'the user list loads successfully');
+  const users = await response.json();
+  await page.waitForFunction(count =>
+    document.querySelectorAll('#userTableBody tr[data-user-id]').length === Math.min(count, 50)
+      && document.getElementById('refreshBtn')?.disabled === false,
+  users.length, { timeout: 15000 });
   await settle(page);
+  return users;
 }
 
 async function readRows(page) {
-  return page.$$eval('#userTableBody tr', rows => rows.map(row => {
+  return page.$$eval('#userTableBody tr[data-user-id]', rows => rows.map(row => {
     const cells = row.querySelectorAll('td');
     if (cells.length < 9) return null;
     const userCell = cells[0].querySelector('.admin-table-cell-user');
@@ -162,13 +171,16 @@ async function readRows(page) {
       const node = cell ? cell.querySelector('.admin-cell-strong') : null;
       return node ? node.textContent.trim() : '';
     };
+    // The first value span is strong when populated, sub when it is the missing-value
+    // placeholder. Reading only strong text silently erased the empty-last test cases.
+    const value = cell => cell.querySelector('.admin-cell-stack > span')?.textContent.trim() || '';
     const roleSelect = cells[4].querySelector('select');
     return {
       id: row.dataset.userId || '',
       name: strong(cells[0]),
       username: subs[0] ? subs[0].textContent.trim() : '',
-      email: strong(cells[1]),
-      phone: strong(cells[2]),
+      email: value(cells[1]),
+      phone: value(cells[2]),
       identity: cells[3].textContent.trim(),
       role: roleSelect ? roleSelect.value : '',
       mailbox: cells[5].textContent.trim(),
@@ -198,7 +210,8 @@ function assertNoEmptyBeforeValue(rows, describe, isEmpty, label) {
   const emptyIndexes = [];
   const valueIndexes = [];
   rows.forEach((row, index) => (isEmpty(row) ? emptyIndexes : valueIndexes).push(index));
-  if (!emptyIndexes.length || !valueIndexes.length) return;
+  assert.ok(emptyIndexes.length > 0, `${label}: the fixture must include a missing ${describe}`);
+  assert.ok(valueIndexes.length > 0, `${label}: the fixture must include a populated ${describe}`);
   assert.ok(Math.min(...emptyIndexes) > Math.max(...valueIndexes),
     `${label}: every empty/unbound ${describe} must sort after every populated one, ` +
     `saw empty at ${emptyIndexes[0]} and value at ${valueIndexes[valueIndexes.length - 1]}`);
@@ -361,6 +374,8 @@ async function main() {
         assert.equal(nameLess.name, NO_NAME, 'a missing name must render the 未设置姓名 placeholder');
         assert.equal(rows.find(row => row.username === 'sort-unbound').email, EMPTY_EMAIL,
           'an unbound synthetic mailbox must render 未绑定邮箱');
+        assert.equal(rows.find(row => row.username === 'sort-u2').phone, EMPTY_PHONE,
+          'an absent phone must render a readable placeholder for the empty-last assertions');
 
         await screenshot('sort-initial');
       }
@@ -578,6 +593,25 @@ async function main() {
         assert.deepEqual(datasetOrder(rows, records), CREATED_ASC_ALL,
           'the complete list must still be sorted after the filter is cleared');
         await assertActiveHeader(page, 'created', 'ascending');
+        const allRows = rows;
+        for (const value of ['true', 'false', 'unbound']) {
+          await page.locator('#verifiedFilter').selectOption(value);
+          await settle(page);
+          const expected = allRows.filter(row => value === 'true' ? mailboxState(row) === 'verified'
+            : value === 'false' ? mailboxState(row) !== 'verified' : mailboxState(row) === 'unbound');
+          assert.deepEqual((await readRows(page)).map(row => row.id), expected.map(row => row.id),
+            `email filter ${value} keeps the selected complete-list creation sort`);
+          await assertActiveHeader(page, 'created', 'ascending');
+        }
+        await page.locator('#verifiedFilter').selectOption('');
+        await page.locator('#searchInput').fill('no-matching-sort-account');
+        await settle(page);
+        assert.deepEqual(await readRows(page), [], 'an empty filter has no data rows');
+        assert.equal(await page.locator('#userTableBody td[colspan="9"]').count(), 1, 'the empty state still spans all nine columns');
+        await assertActiveHeader(page, 'created', 'ascending');
+        await page.locator('#searchInput').fill('');
+        await settle(page);
+        assert.deepEqual((await readRows(page)).map(row => row.id), allRows.map(row => row.id), 'clearing all filters restores the full sorted list');
         await screenshot('sort-retained-after-filter');
       }
 
@@ -590,10 +624,15 @@ async function main() {
         const before = datasetOrder(await readRows(page), records);
 
         const requestsBefore = usersRequests.length;
+        const refreshed = page.waitForResponse(response =>
+          new URL(response.url()).pathname === '/api/users' && response.request().method() === 'GET');
         await page.locator('#refreshBtn').click();
-        await page.waitForFunction(() => /已加载/.test(document.getElementById('statusBar').textContent), null, { timeout: 15000 });
+        const response = await refreshed;
+        assert.equal(response.status(), 200, 'refresh successfully reads the actual user-list response');
+        await response.finished();
+        await page.waitForFunction(() => document.getElementById('refreshBtn')?.disabled === false);
         await settle(page);
-        assert.ok(usersRequests.length > requestsBefore, 'refresh must re-read the user list');
+        assert.equal(usersRequests.length, requestsBefore + 1, 'refresh must re-read the user list exactly once');
         await assertActiveHeader(page, 'user', 'descending');
         assert.deepEqual(datasetOrder(await readRows(page), records), before,
           'a refresh must not drop the active sort or reorder the rows');
@@ -629,18 +668,40 @@ async function main() {
         await assertActiveHeader(page, 'email', 'ascending');
         const target = records.u10;
         await page.locator(`[data-detail-id="${target.id}"]`).click();
-        await page.waitForURL(url => url.pathname === '/user.html', { timeout: 15000 });
+        await page.waitForURL(url => url.pathname === `/admin/users/${encodeURIComponent(target.id)}`, { timeout: 15000 });
+        await page.locator('main#adminMain[data-admin-route="user"]').waitFor({ state: 'visible' });
+        await page.waitForFunction(id => document.getElementById('detailId')?.textContent === id, target.id);
         const navigated = new URL(page.url());
-        assert.equal(navigated.searchParams.get('id'), target.id,
+        assert.equal(navigated.pathname, `/admin/users/${encodeURIComponent(target.id)}`,
           'the edit action must open the row it belongs to, even while sorted');
+        assert.equal(navigated.search, '', 'detail navigation uses the clean path, not an id query');
+        assert.equal(navigated.hash, '', 'detail navigation does not use a hash');
+        assert.equal(await page.locator('#emailInput').inputValue(), target.email,
+          'the detail form loads the clicked user rather than just the shell');
 
         await openUsersPage(page, f);
         await clickSort(page, 'user');
         await assertActiveHeader(page, 'user', 'ascending');
-        const roleSelect = page.locator(`[data-role-id="${records.u2.id}"]`);
-        await roleSelect.selectOption('admin');
-        await page.waitForFunction(() => /用户信息已更新/.test(document.getElementById('statusBar').textContent), null, { timeout: 15000 });
-        await settle(page);
+        async function changeRole(role) {
+          const previousRole = await page.locator(`[data-role-id="${records.u2.id}"]`).inputValue();
+          const adminsBefore = Number(await page.locator('[data-stat="admins"] .adm-stat-value').innerText());
+          const expectedAdmins = adminsBefore + Number(role === 'admin') - Number(previousRole === 'admin');
+          const saved = page.waitForResponse(response =>
+            new URL(response.url()).pathname === `/api/users/${encodeURIComponent(records.u2.id)}`
+              && response.request().method() === 'PUT');
+          await page.locator(`[data-role-id="${records.u2.id}"]`).selectOption(role);
+          const response = await saved;
+          assert.equal(response.status(), 200, `the ${role} role update succeeds`);
+          assert.equal((await response.json()).user.role, role, 'the response confirms the requested role');
+          await page.waitForFunction(({ id, role, expectedAdmins }) =>
+            document.querySelector(`[data-role-id="${id}"]`)?.value === role
+              && Number(document.querySelector('[data-stat="admins"] .adm-stat-value')?.textContent) === expectedAdmins
+              && document.getElementById('statusBar')?.classList.contains('admin-status-success')
+              && /用户信息已更新/.test(document.getElementById('statusBar').textContent),
+          { id: records.u2.id, role, expectedAdmins }, { timeout: 15000 });
+          await settle(page);
+        }
+        await changeRole('admin');
         assert.equal(await page.locator(`[data-role-id="${records.u2.id}"]`).inputValue(), 'admin',
           'the role change must be persisted and re-rendered');
         await assertActiveHeader(page, 'user', 'ascending');
@@ -649,9 +710,10 @@ async function main() {
         await screenshot('sort-retained-after-update');
 
         // Restore the dataset so later assertions are unaffected.
-        await page.locator(`[data-role-id="${records.u2.id}"]`).selectOption('user');
-        await page.waitForFunction(() => /用户信息已更新/.test(document.getElementById('statusBar').textContent), null, { timeout: 15000 });
-        await settle(page);
+        await changeRole('user');
+        await assertActiveHeader(page, 'user', 'ascending');
+        assert.deepEqual(datasetOrder(await readRows(page), records).filter(key => ['u1', 'u2', 'u10'].includes(key)),
+          ['u1', 'u2', 'u10'], 'restoring the role must also keep the active sort');
       }
 
       // ── 14. Sorting is local: no server round-trip, and it stays inside the table ─────────
@@ -690,6 +752,71 @@ async function main() {
         await screenshot('sort-overflow-containment');
       }
 
+      // ── 15. Pagination is applied after the full-list sort, including the 50-row boundary ──
+      // Keep the original nine-row scenarios above unpaginated: none of their complete-list
+      // assertions may accidentally become first-page-only assertions.
+      {
+        record('pagination boundary and full-list sorting at page size 100');
+        for (let index = 1; index <= 55; index += 1) {
+          const username = `pager-${String(index).padStart(3, '0')}`;
+          await f.User.create({ username, email: `${username}@example.test`, password: '',
+            name: `分页用户${56 - index}`, role: 'user', emailVerified: false });
+        }
+        const apiUsers = await openUsersPage(page, f);
+        assert.ok(apiUsers.length > 50 && apiUsers.length <= 100, 'the pagination fixture crosses 50 but fits on a 100-row page');
+        const sourceIds = apiUsers.map(user => user.id);
+        const ids = async () => (await readRows(page)).map(row => row.id);
+        const previous = page.locator('.adm-pager-nav button[aria-label="上一页"]');
+        const next = page.locator('.adm-pager-nav button[aria-label="下一页"]');
+        assert.equal(await page.locator('.adm-pager-size select').inputValue(), '50', 'the default page size is 50');
+        assert.deepEqual(await ids(), sourceIds.slice(0, 50), 'the first page keeps the response-order prefix');
+        assert.equal(await previous.isDisabled(), true);
+        assert.equal(await next.isDisabled(), false);
+        const requestsBefore = usersRequests.length;
+        await next.click();
+        await settle(page);
+        assert.deepEqual(await ids(), sourceIds.slice(50), 'the second page includes every remaining response row');
+        assert.equal(await previous.isDisabled(), false);
+        assert.equal(await next.isDisabled(), true, 'the final page cannot advance');
+        await screenshot('pagination-default-second-page');
+
+        await page.locator('.adm-pager-size select').selectOption('100');
+        await settle(page);
+        assert.deepEqual(await ids(), sourceIds, 'size 100 resets to page one and renders the complete list');
+        assert.equal(await page.locator('.adm-page-num[aria-current="page"]').innerText(), '1');
+        assert.equal(await previous.isDisabled(), true);
+        assert.equal(await next.isDisabled(), true);
+
+        const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+        const sortName = user => String(user.name || '').trim() || String(user.username || user.id).trim();
+        const expected = direction => apiUsers.map((user, index) => ({ user, index }))
+          .sort((a, b) => direction * collator.compare(sortName(a.user), sortName(b.user)) || a.index - b.index)
+          .map(entry => entry.user.id);
+        await clickSort(page, 'user');
+        await assertActiveHeader(page, 'user', 'ascending');
+        assert.deepEqual(await ids(), expected(1), 'all rows, not just the old first page, sort ascending');
+        await clickSort(page, 'user');
+        await assertActiveHeader(page, 'user', 'descending');
+        const descending = expected(-1);
+        assert.deepEqual(await ids(), descending, 'all rows sort descending while retaining stable ties');
+        await screenshot('pagination-100-sorted');
+
+        await page.locator('.adm-pager-size select').selectOption('50');
+        await settle(page);
+        const firstPage = await ids();
+        assert.deepEqual(firstPage, descending.slice(0, 50), 'page size changes retain the full-list sort');
+        await next.click();
+        await settle(page);
+        assert.deepEqual(firstPage.concat(await ids()), descending, 'sorted pages partition the entire list without duplicates or omissions');
+        await page.locator('#searchInput').fill('pager-001');
+        await settle(page);
+        const matching = apiUsers.find(user => user.username === 'pager-001');
+        assert.deepEqual(await ids(), [matching.id], 'filtering from page two resets to the matching first page');
+        assert.equal(await page.locator('.adm-page-num[aria-current="page"]').innerText(), '1');
+        await assertActiveHeader(page, 'user', 'descending');
+        assert.equal(usersRequests.length, requestsBefore, 'pagination, page size, filtering and sorting remain local');
+      }
+
       assert.deepEqual(errors, [], `no page errors are allowed at ${viewport.width}px`);
 
       // Every scenario above runs per viewport; report once per viewport.
@@ -700,7 +827,7 @@ async function main() {
     console.log('\nAdmin user-table sorting browser regression');
     scenarios.forEach((name, index) => console.log(`  ${String(index + 1).padStart(2, ' ')}. ${name}`));
     console.log(`\nAll ${scenarios.length} sorting scenarios pass on desktop ${VIEWPORTS[0].width} and mobile ${VIEWPORTS[1].width}.`);
-    console.log(`Covered: header surface and initial order, natural numeric text, timestamp order, empty/unbound last, stable ties, filter/refresh/update retention, keyboard activation, row navigation and edit, local-only sorting, overflow containment.`);
+    console.log(`Covered: header surface and initial order, natural numeric text, timestamp order, empty/unbound last, stable ties, filter/refresh/update retention, keyboard activation, row navigation and edit, local-only sorting, overflow containment, 50/100-row pagination boundaries.`);
     console.log(`Screenshots: ${screenshots.length} in ${ARTIFACTS}`);
   } finally {
     if (browser) await browser.close();

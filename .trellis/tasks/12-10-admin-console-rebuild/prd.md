@@ -22,3 +22,28 @@ Throw away the current "control plane v2" admin look (obsidian gradient rail, fr
 - [ ] Users table keeps sort arrows (▲/▼ via `::before`), container-bounded horizontal scroll and no page-level horizontal overflow at 390px.
 - [ ] Bindings page and user import dialog fit the viewport at 390px.
 - [ ] All `check:browser` suites and backend checks pass on GitHub Actions; image build job succeeds on `main`.
+
+---
+
+## Round 2 (2026-12-10, user feedback on the flat "ledger" build)
+
+The square ledger look was rejected. New requirements:
+
+- Corners follow the Material 3 scale (4 / 8 / 12 / 16px), "a little rounding", no pill buttons.
+- Layout copies new-api's inset sidebar: header + sidebar on a tinted shell, page content inside one rounded white card.
+- Colors match the login / profile pages (blue-white, primary #003d9b / #0052cc).
+- Remove load-status chatter ("已加载 N 个用户…", "修改后点击…立即生效") and page descriptions.
+- Counters become new-api style small stat chips; clicking a chip applies the matching filter.
+- Users: chips 总用户 / 正常 / 封禁 / 已注销 / 管理员 / 筛选结果; filters 状态 (已启用 / 已禁用 / 已注销), 角色, 邮箱验证, 手机验证.
+- Navigation must be fast: rewrite the admin as a Vue SPA (no iframe reloads). No hash in URLs: History-API paths `/admin/...`; legacy `*.html` URLs still work.
+- 用户应用 page must be understandable at a glance.
+- Apps: "新建" button opens a centered dialog with a blurred backdrop; outside clicks do not close it; details dialog; list view and card view (3 / 2 / 1 per row, responsive).
+- Security: settings regrouped into horizontal tabs; each tab shows only its own settings.
+- API docs page rebuilt in the same design, content in zh / en / zh-TW written to ASD-STE100 (Chinese: E:\MyNewProjects\Skill\asd-ste100-skill-zh).
+- Package the design rules as a reusable skill for other projects.
+- Work split: Claude builds all UI; pi workers (gpt-6.1-sol) do docs content, backend data, test updates and CI.
+
+### Round 2 acceptance
+- [ ] All admin URLs serve the SPA behind the admin guard; `/admin/*` paths have no `#`.
+- [ ] `/api/users` returns `status`; erased accounts show as 已注销; identities load in one batched query.
+- [ ] Browser suites updated for the SPA and green on GitHub Actions; image published from `main`.
