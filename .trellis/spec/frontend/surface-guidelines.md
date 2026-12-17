@@ -2,40 +2,35 @@
 
 ## Scope and owning files
 
-Admin shell/content styling lives in `public/css/vaultsso-admin.css` and `vaultsso-admin-pages.css`; dedicated MFA styling lives in `vaultsso-mfa.css`. Shared palette, radius and spacing tokens live in `vaultsso-base.css`. Preserve JavaScript selectors, routes and field names when changing presentation.
+Admin console styling lives in `public/css/vaultsso-admin.css` and the API docs page in `vaultsso-docs.css`; dedicated MFA styling lives in `vaultsso-mfa.css`. Shared palette, radius and spacing tokens live in `vaultsso-base.css`. Preserve JavaScript selectors, routes and field names when changing presentation.
 
 ## Admin background contract
 
-`views/admin/index.html` has `html[data-admin-shell]`; the seven content templates have `html[data-admin-page]`. Both shell and iframe documents paint their own body backgrounds. The shared `.vaultsso-page-surface` also styles the public API-docs page, so flatten admin through admin-owned hooks/stylesheets rather than changing that shared class globally.
+Admin pages are now a single SPA document (see below); the iframe shell and per-page templates were removed. The shared `.vaultsso-page-surface` also styles the public API-docs page, so flatten admin through admin-owned hooks/stylesheets rather than changing that shared class globally.
 
 ```css
-html[data-admin-shell] body.vaultsso-page-surface,
-html[data-admin-page] body.vaultsso-page-surface {
-  background: var(--surface-page);
-}
-
-.admin-shell-iframe {
-  background: var(--surface-page);
+html[data-admin-app] body {
+  background: var(--bg);
 }
 ```
 
-Use the full `background` shorthand or explicitly clear `background-image`; setting only `background-color` leaves shared gradient images visible. Cover embedded and direct entry. Keep white content panels, restrained token-based radii/borders, minimal shadows, compact controls and container-bounded scrolling for wide tables. Preserve access to full metadata when using truncation; do not hide columns or clip real content to force a numeric row height.
+Use the full `background` shorthand or explicitly clear `background-image`; setting only `background-color` leaves shared gradient images visible. Keep white content panels, restrained token-based radii/borders, minimal shadows, compact controls and container-bounded scrolling for wide tables. Preserve access to full metadata when using truncation; do not hide columns or clip real content to force a numeric row height.
 
-## Admin visual system ("ledger", 2026-12)
+## Admin console (Vue SPA, 2026-12)
 
-The admin console is deliberately flat and dense; the user rejected the previous gradient/glow/bento look as "AI 味". Keep these rules when touching admin surfaces:
+The admin console is one Vue single-page app. Design rules live in the reusable `admin-console-design` skill (`E:\MyNewProjects\Skill\admin-console-design\`); follow it for any admin change. History: the user rejected both the gradient/glow/bento "AI 味" look and a flat 2–4px "ledger" look.
 
-- Tokens live on `html[data-admin-shell], html[data-admin-page]` in `vaultsso-admin.css` (`--bg`, `--panel`, `--rule*`, `--ink*`, `--mute`, `--acc*`, `--ok/warn/bad*`). The shared `--radius-*` scale is overridden to 2–4px inside admin, so `napi-*` and Tailwind `rounded-*` stay small there.
-- Forbidden on admin surfaces: gradients, glow/colored shadows, `backdrop-filter`, radius above 4px (avatars excepted), eyebrow pills, icon tiles in stats, hover lifts. Shadows only on the account menu and dialogs.
-- Page frame: header = title + description + actions closed by a hairline rule; stats = one ruled `.admin-stat-grid` strip; list toolbars live inside `.admin-table-panel` (`.admin-toolbar`); settings use `.admin-toggle-list` checkbox rows and `.admin-form-grid`; security uses `.admin-settings-layout` with a vertical `.admin-settings-index`.
-- `html[data-admin-page] .hidden, [hidden]` are forced to `display: none !important` because admin component rules (`.napi-btn`, `.napi-field`, `.admin-status`) would otherwise override Tailwind `.hidden` and the `hidden` attribute that page scripts toggle.
-- New layout needs go into the admin stylesheets; do not add Tailwind utilities to admin markup (the generated utilities file is not rebuilt in normal admin work).
+- Entry `views/admin/index.html` (`html[data-admin-app]`); every admin URL serves it (`views/page-registry.js`, `isAdminAppPath` + `app.get(['/admin', '/admin/*'])` in `server.js`, same admin guard). Clean History-API paths `/admin/users`, `/admin/users/<id>`, `/admin/security/<tab>`; legacy `*.html` URLs are rewritten client-side in `public/js/admin/main.js`. No `#` routes.
+- Runtime: vendored `public/js/vendor/vue-3.5.45.runtime.global.prod.js` + `htm-3.1.1-mini.umd.js`, native ES modules under `public/js/admin/` (`package.json` with `"type": "module"` so `node --check` parses them). No string templates are compiled, so the CSP (`script-src 'self'`) stays unchanged. No build step.
+- Styling: single stylesheet `public/css/vaultsso-admin.css`. MD3 corners 4/8/12/16px, blue-white palette of the login/profile pages, new-api inset layout (header + sidebar on `--bg`, page content in one rounded white `.adm-inset`).
+- Contracts used by browser tests: route marker `main#adminMain[data-admin-route]`; `#statusBar` always rendered (hidden when empty) with `admin-status-info|success|error`; sort headers `th[data-sort-column]` + `.admin-sort-arrow::before` ▲/▼; dialogs are Teleported to `body`, rendered only while open, and do not close on backdrop clicks.
+- Do not put load-count or "click save" chatter into `#statusBar`; it carries action results and errors only.
 
 ## CSS cascade and cache contract
 
 - Keep one authoritative component layer and a following responsive layer. Remove superseded declarations during local consolidation; avoid appended alignment blocks that shrink the card but retain oversized child heights, type or margins.
 - For MFA, verify the heading, instructions, native input, decorative slots, primary action, recovery field, feedback and mobile rules as one layout. Keep localized text free to wrap and empty live-status regions free of visible layout space.
-- Update versioned CSS/JS URLs in every affected template, including all admin iframe consumers. A shell refresh alone does not ensure cached iframe CSS has changed.
+- Update versioned CSS/JS URLs in every affected template (`views/admin/index.html` loads the admin CSS and `main.js`; page modules are imported without query strings, so bump `main.js` when they change).
 - Leave generated `vaultsso-utilities.css` alone unless utility usage changes; then rebuild through the existing CSS build script.
 
 ## Shared icon-font loading

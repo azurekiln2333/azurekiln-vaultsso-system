@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "gateway W4 spec"}
+{"file": ".trellis/spec/backend/proxy-addresses.md", "reason": "gateway W4 spec"}
+{"file": ".trellis/spec/backend/registration-policy.md", "reason": "gateway W4 spec"}
+{"file": ".trellis/spec/backend/account-bindings.md", "reason": "gateway W4 spec"}
+{"file": ".trellis/spec/backend/session-duration.md", "reason": "gateway W4 spec"}
