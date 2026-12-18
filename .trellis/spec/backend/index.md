@@ -32,6 +32,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Browser Accounts](./browser-accounts.md) | Saved browser account chooser, add/switch/remove, HttpOnly proofs and unchanged session deadlines | Defined |
 | [Account Erasure](./account-erasure.md) | QFLI service-client erasure, permanent tombstones, atomic revocation and pseudonymized retained logs | Defined |
 | [Profile Moderation](./moderation.md) | SDK boundary for profile text, safe failures and disabled manual avatar input | Defined |
+| [Multi-Node Sync](./multi-node-sync.md) | Optional bidirectional sync: outbox, HLC conflict rules, HMAC wire protocol, admin view and ops docs | Defined |
 
 ---
 

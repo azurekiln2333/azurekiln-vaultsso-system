@@ -1,4 +1,5 @@
 const net = require('node:net');
+const { readSyncConfig } = require('../services/sync/config');
 
 function environment(env = process.env) {
   const name = String(env.NODE_ENV || 'production').trim().toLowerCase();
@@ -59,10 +60,11 @@ function readRuntimeConfig(env = process.env) {
       throw new Error('TRUST_PROXY must contain explicit proxy IP addresses or CIDRs; unrestricted trust is rejected');
     }
   }
+  const sync = readSyncConfig(env, { production, jwtSecret });
   return {
     nodeEnv, production, jwtSecret, publicBaseUrl: publicUrl.origin,
     secureCookies: production || publicUrl.protocol === 'https:' || String(env.COOKIE_SECURE).toLowerCase() === 'true',
-    trustedProxies, turnstileSiteKey, turnstileSecretKey
+    trustedProxies, turnstileSiteKey, turnstileSecretKey, sync
   };
 }
 

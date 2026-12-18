@@ -274,7 +274,7 @@ CREATE TABLE IF NOT EXISTS user_identities (
 
 let pool = null;
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 const CREATE_SCHEMA_METADATA_TABLE = `CREATE TABLE IF NOT EXISTS schema_metadata (
   id TINYINT PRIMARY KEY, version INT NOT NULL
 ) ENGINE=InnoDB`;
@@ -290,6 +290,76 @@ const CREATE_CAPTCHA_TABLE = `CREATE TABLE IF NOT EXISTS captcha_challenges (
   expires_at DATETIME(3) NOT NULL,
   INDEX idx_captcha_expiry (expires_at)
 ) ENGINE=InnoDB`;
+
+// Multi-node sync tables (schema v9). All definitions are idempotent.
+const CREATE_SYNC_OUTBOX_TABLE = `CREATE TABLE IF NOT EXISTS sync_outbox (
+  seq BIGINT AUTO_INCREMENT PRIMARY KEY,
+  event_id VARCHAR(64) NOT NULL UNIQUE,
+  origin_node_id VARCHAR(64) NOT NULL,
+  hlc VARCHAR(96) NOT NULL,
+  tx_id VARCHAR(64) DEFAULT NULL,
+  entity_type VARCHAR(48) NOT NULL,
+  entity_key VARCHAR(255) NOT NULL,
+  op VARCHAR(24) NOT NULL,
+  payload JSON DEFAULT NULL,
+  created_at DATETIME(3) NOT NULL,
+  INDEX idx_sync_outbox_created (created_at),
+  INDEX idx_sync_outbox_entity (entity_type, entity_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+const CREATE_SYNC_APPLIED_EVENTS_TABLE = `CREATE TABLE IF NOT EXISTS sync_applied_events (
+  event_id VARCHAR(64) PRIMARY KEY,
+  origin_node_id VARCHAR(64) NOT NULL,
+  origin_seq BIGINT NOT NULL DEFAULT 0,
+  hlc VARCHAR(96) NOT NULL,
+  applied_at DATETIME(3) NOT NULL,
+  INDEX idx_sync_applied_origin (origin_node_id, origin_seq),
+  INDEX idx_sync_applied_at (applied_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+const CREATE_SYNC_PEERS_TABLE = `CREATE TABLE IF NOT EXISTS sync_peers (
+  node_id VARCHAR(64) PRIMARY KEY,
+  base_url VARCHAR(512) NOT NULL,
+  last_pushed_seq BIGINT NOT NULL DEFAULT 0,
+  last_pulled_seq BIGINT NOT NULL DEFAULT 0,
+  status VARCHAR(24) NOT NULL DEFAULT 'unknown',
+  consecutive_failures INT NOT NULL DEFAULT 0,
+  last_latency_ms INT DEFAULT NULL,
+  last_error VARCHAR(512) DEFAULT NULL,
+  last_seen_at DATETIME(3) DEFAULT NULL,
+  updated_at DATETIME(3) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+const CREATE_SYNC_CONFLICTS_TABLE = `CREATE TABLE IF NOT EXISTS sync_conflicts (
+  id VARCHAR(36) PRIMARY KEY,
+  event_id VARCHAR(64) NOT NULL,
+  origin_node_id VARCHAR(64) NOT NULL,
+  entity_type VARCHAR(48) NOT NULL,
+  entity_key VARCHAR(255) NOT NULL,
+  conflict_type VARCHAR(48) NOT NULL,
+  reason VARCHAR(512) NOT NULL,
+  incoming_payload JSON DEFAULT NULL,
+  local_payload JSON DEFAULT NULL,
+  resolved_at DATETIME(3) DEFAULT NULL,
+  resolution VARCHAR(32) DEFAULT NULL,
+  created_at DATETIME(3) NOT NULL,
+  INDEX idx_sync_conflicts_open (resolved_at, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+const CREATE_PENDING_HUAWEI_BINDINGS_TABLE = `CREATE TABLE IF NOT EXISTS pending_huawei_bindings (
+  token VARCHAR(128) PRIMARY KEY,
+  payload_encrypted TEXT NOT NULL,
+  expires_at DATETIME(3) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  INDEX idx_pending_huawei_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
+// Per-row last-writer HLC metadata so deterministic LWW works without adding
+// `tx_id` columns to the 16 pre-existing tables.
+const CREATE_SYNC_ENTITY_HLC_TABLE = `CREATE TABLE IF NOT EXISTS sync_entity_hlc (
+  entity_type VARCHAR(48) NOT NULL,
+  entity_key VARCHAR(255) NOT NULL,
+  hlc VARCHAR(96) NOT NULL,
+  deleted TINYINT(1) NOT NULL DEFAULT 0,
+  updated_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (entity_type, entity_key),
+  INDEX idx_sync_entity_hlc_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`;
 
 // 原生预处理 execute() 不支持 `SHOW COLUMNS ... LIKE ?` 中的参数标记，LIKE 语法要求字面量。
 // 列存在性统一查询 information_schema，表名/列名作为参数值，避免拼接 SQL 标识符。
@@ -377,6 +447,12 @@ async function initDatabase({ initializeSchema = false } = {}) {
     await connection.query(CREATE_LOGIN_LOGS_TABLE);
     await connection.query(CREATE_RATE_LIMITS_TABLE);
     await connection.query(CREATE_CAPTCHA_TABLE);
+    await connection.query(CREATE_SYNC_OUTBOX_TABLE);
+    await connection.query(CREATE_SYNC_APPLIED_EVENTS_TABLE);
+    await connection.query(CREATE_SYNC_PEERS_TABLE);
+    await connection.query(CREATE_SYNC_CONFLICTS_TABLE);
+    await connection.query(CREATE_PENDING_HUAWEI_BINDINGS_TABLE);
+    await connection.query(CREATE_SYNC_ENTITY_HLC_TABLE);
     await connection.query(CREATE_SCHEMA_METADATA_TABLE);
     await ensureUsersRoleColumn(connection);
     await ensureColumn(connection, 'clients', 'require_pkce', 'require_pkce BOOLEAN NOT NULL DEFAULT TRUE', 'is_active');

@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const TokenModel = require('../models/Token');
+const capture = require('./sync/capture');
 
 class AccountErasureError extends Error {
   constructor(status, code, description) {
@@ -47,7 +48,8 @@ async function eraseAccount({ pool, secret, userId, clientId, requestId = '', ip
     const deletedAt = new Date();
     const anonymousId = erasedLogUserId(secret, user.id);
     const marker = `deleted_${crypto.randomUUID().replaceAll('-', '')}`;
-    await new TokenModel(connection).revokeByUser(user.id);
+    // Suppress granular token/session capture; this transaction emits one atomic account_erasure bundle.
+    await capture.runSuppressed(() => new TokenModel(connection).revokeByUser(user.id));
     for (const table of ['sessions', 'user_identities', 'user_authenticators', 'user_app_usage']) {
       await connection.execute(`DELETE FROM ${table} WHERE user_id = ?`, [user.id]);
     }
@@ -79,15 +81,41 @@ async function eraseAccount({ pool, secret, userId, clientId, requestId = '', ip
       [...Object.values(fields), user.id]
     );
     if (updated.affectedRows !== 1) throw new Error('Account tombstone was not persisted');
+    const auditLogRow = {
+      id: crypto.randomUUID(),
+      username: 'deleted_user',
+      user_id: anonymousId,
+      ip,
+      user_agent: '',
+      result: 'admin_action',
+      detail: JSON.stringify({ action: 'account_erase', client_id: clientId, request_id: requestId })
+    };
     await connection.execute(
       `INSERT INTO login_logs (id, username, user_id, ip, user_agent, result, detail)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [crypto.randomUUID(), 'deleted_user', anonymousId, ip, '', 'admin_action',
-        JSON.stringify({ action: 'account_erase', client_id: clientId, request_id: requestId })]
+      [auditLogRow.id, auditLogRow.username, auditLogRow.user_id, auditLogRow.ip, auditLogRow.user_agent,
+        auditLogRow.result, auditLogRow.detail]
     );
+    if (capture.isCaptureActive()) {
+      await capture.emitBatch(connection, [{
+        entity_type: 'users',
+        entity_key: user.id,
+        op: 'account_erasure',
+        payload: {
+          user_id: user.id,
+          anonymous_id: anonymousId,
+          deleted_at: deletedAt.toISOString(),
+          user_tombstone: { ...fields, id: user.id },
+          audit_log_row: auditLogRow,
+          original_username: user.username,
+          original_email: user.email
+        }
+      }], { deferredNotify: true });
+    }
     await connection.commit();
     transaction = false;
     committed = true;
+    capture.notifyCommitted();
     return { user_id: user.id, status: 'deleted', deleted_at: deletedAt.toISOString(), tokens_revoked: true };
   } catch (error) {
     if (transaction) await connection.rollback();

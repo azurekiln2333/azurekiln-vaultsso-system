@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { withActiveAccount } = require('../services/account-write');
+const capture = require('../services/sync/capture');
 
 class EmailVerificationCodeModel {
   constructor(pool) {
@@ -15,7 +16,11 @@ class EmailVerificationCodeModel {
         [id, codeData.email, codeData.userId || null, codeData.purpose, codeData.codeHash, codeData.expiresAt,
           codeData.pendingContext == null ? null : JSON.stringify(codeData.pendingContext)]
       );
-      return new EmailVerificationCodeModel(database).findById(id);
+      const created = await new EmailVerificationCodeModel(database).findById(id);
+      if (created && capture.isCaptureActive()) {
+        await capture.emitUpsert(database, 'email_verification_codes', created, { deferredNotify: true });
+      }
+      return created;
     });
   }
 
@@ -43,6 +48,10 @@ class EmailVerificationCodeModel {
       'UPDATE email_verification_codes SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL AND attempts < ? AND expires_at > ?',
       [id, maxAttempts, new Date()]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'email_verification_codes', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -51,14 +60,32 @@ class EmailVerificationCodeModel {
       'UPDATE email_verification_codes SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ?',
       [new Date(), id, new Date()]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'email_verification_codes', row);
+    }
     return result.affectedRows === 1;
   }
 
   async invalidate(email, purpose) {
+    const active = capture.isCaptureActive();
+    let rows = [];
+    if (active) {
+      [rows] = await this.pool.execute(
+        'SELECT * FROM email_verification_codes WHERE email = ? AND purpose = ? AND consumed_at IS NULL',
+        [email, purpose]
+      );
+    }
+    const consumedAt = new Date();
     await this.pool.execute(
       'UPDATE email_verification_codes SET consumed_at = ? WHERE email = ? AND purpose = ? AND consumed_at IS NULL',
-      [new Date(), email, purpose]
+      [consumedAt, email, purpose]
     );
+    if (active && rows.length) {
+      for (const row of rows) {
+        await capture.emitUpsert(this.pool, 'email_verification_codes', { ...row, consumed_at: consumedAt });
+      }
+    }
   }
 
   // Login mail gate: replace the stored pending_context of one exact unconsumed row. Callers hold
@@ -68,6 +95,10 @@ class EmailVerificationCodeModel {
       'UPDATE email_verification_codes SET pending_context = ? WHERE id = ? AND consumed_at IS NULL',
       [nextContext == null ? null : JSON.stringify(nextContext), id]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'email_verification_codes', row);
+    }
     return result.affectedRows === 1;
   }
 

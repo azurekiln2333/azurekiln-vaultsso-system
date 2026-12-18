@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { withActiveAccount } = require('../services/account-write');
+const capture = require('../services/sync/capture');
 
 function normalize(value) {
   return String(value || '').trim();
@@ -58,7 +59,11 @@ class ExternalIdentityModel {
           JSON.stringify(identityData.profile || {})
         ]
       );
-      return new ExternalIdentityModel(database).findById(id);
+      const created = await new ExternalIdentityModel(database).findById(id);
+      if (created && capture.isCaptureActive()) {
+        await capture.emitUpsert(database, 'user_identities', created, { deferredNotify: true });
+      }
+      return created;
     });
   }
 
@@ -158,11 +163,16 @@ class ExternalIdentityModel {
 
     values.push(id);
     await this.pool.execute(`UPDATE user_identities SET ${fields.join(', ')} WHERE id = ?`, values);
-    return this.findById(id);
+    const updated = await this.findById(id);
+    if (updated && capture.isCaptureActive()) await capture.emitUpsert(this.pool, 'user_identities', updated);
+    return updated;
   }
 
   async delete(id) {
-    await this.pool.execute('DELETE FROM user_identities WHERE id = ?', [id]);
+    const [result] = await this.pool.execute('DELETE FROM user_identities WHERE id = ?', [id]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'user_identities', id);
+    }
     return true;
   }
 

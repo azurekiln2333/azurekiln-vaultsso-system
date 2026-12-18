@@ -41,6 +41,10 @@ const { isQfliClient } = require('./services/qfli-integration');
 const { erasedLogUserId } = require('./services/account-erasure');
 const QRCode = require('qrcode');
 const { sendVerificationEmail, getSmtpSettings, applySmtpSettings, sendTestEmail, sendLoginAlertEmail, sendBehaviorAlertEmail } = require('./services/email');
+// 多节点双向同步（SYNC_ENABLED=false 时以下模块全部不产生任何网络/存储开销）。
+const capture = require('./services/sync/capture');
+const { createSyncIntegration } = require('./services/sync/server-wiring');
+const { SCHEMA_VERSION } = require('./db/init');
 
 const app = express();
 const RUNTIME = readRuntimeConfig();
@@ -73,7 +77,10 @@ const HUAWEI_BIND_TTL_MS = 5 * 60 * 1000;
 const pendingHuaweiBindings = new Map();
 setInterval(() => {
   for (const [token, entry] of pendingHuaweiBindings) {
-    if (Date.now() - entry.createdAt >= HUAWEI_BIND_TTL_MS) pendingHuaweiBindings.delete(token);
+    if (Date.now() - entry.createdAt >= HUAWEI_BIND_TTL_MS) {
+      pendingHuaweiBindings.delete(token);
+      void forgetPendingHuaweiBinding(token);
+    }
   }
 }, 60000).unref();
 // 这些端点由原生 App / 服务端直接调用，不经过浏览器，因此按机器调用校验来源。
@@ -97,6 +104,8 @@ let Captcha;
 let signingKeys;
 let pool = null;
 let oidcStorageSource = 'database';
+// 同步运行时的配置（SYNC_ENABLED=false 时为空转配置，不引入任何网络行为）。
+const SYNC_CONFIG = RUNTIME.sync;
 
 // The user-import route parses its own body so a selected file can be uploaded as raw
 // bytes within an import-specific 10 MiB bound. Every other endpoint keeps the ordinary
@@ -108,6 +117,108 @@ const defaultJsonParser = express.json();
 // body-parser skip from leaking onto other requests.
 function isUserImportRequest(req) {
   return req.method === 'POST' && /^\/api\/users\/import\/?$/i.test(String(req.path || ''));
+}
+
+// 多节点同步：/internal/sync 自带 rawBody 解析（HMAC 校验需要精确字节），所以必须在全局
+// JSON 解析器之前挂载；/api/admin/sync 复用管理员会话鉴权。SYNC_ENABLED=false 时两个路由
+// 依然存在，但 /internal/sync 一律返回 403，/api/admin/sync 的写操作返回 409 sync_disabled。
+const syncIntegration = createSyncIntegration({
+  app,
+  config: SYNC_CONFIG,
+  schemaVersion: SCHEMA_VERSION,
+  getPool: () => pool,
+  requireAdmin: async function syncRequireAdmin(req, res, next) {
+    const admin = await requireAdminUser(req, res);
+    if (!admin) return;
+    req.syncAdmin = admin;
+    next();
+  },
+  // 管理端写操作复用同源浏览器校验（/api/ 已在 requestBoundary 中强制）。
+  requireCsrf: (req, res, next) => next(),
+  hooks: {
+    async onOidcProvidersChanged() {
+      if (pool) await refreshOidcProvidersFromDatabase();
+    },
+    async onAdminSettingsChanged(encryptedDoc) {
+      await reloadAdminSettingsFromEncryptedDoc(encryptedDoc);
+    },
+    async onPendingHuaweiChanged() {
+      await loadPendingHuaweiBindingsFromDatabase();
+    },
+    async readAdminSettingsRaw() {
+      return adminSettingsStore.loadRawEncrypted();
+    }
+  }
+});
+
+// 把本地已加密的 admin_settings 文档广播到 outbox（不含任何明文密钥）。
+async function emitAdminSettingsChange() {
+  if (!capture.isCaptureActive()) return;
+  try {
+    const raw = adminSettingsStore.loadRawEncrypted();
+    if (raw) await capture.emitAdminSettings(raw);
+  } catch (error) {
+    console.error('Admin settings sync emit failed:', error.code || error.name);
+  }
+}
+
+// 回放远端 admin_settings 时原子落盘并重建内存投影（SMTP/Turnstile/号码认证立即生效）。
+async function reloadAdminSettingsFromEncryptedDoc(encryptedDoc) {
+  if (!encryptedDoc || typeof encryptedDoc !== 'object') return;
+  try {
+    adminSettingsStore.saveRawEncrypted(encryptedDoc);
+  } catch (error) {
+    console.error('Sync admin settings persist failed:', error.message);
+    return;
+  }
+  adminSettingsOverrides = adminSettingsStore.load();
+  turnstileSettings = adminSettingsOverrides.turnstile || { siteKey: RUNTIME.turnstileSiteKey, secretKey: RUNTIME.turnstileSecretKey };
+  if (adminSettingsOverrides.smtp) applySmtpSettings(adminSettingsOverrides.smtp);
+}
+
+// 把持久化的待绑定华为凭据投影回内存 Map（保持 __pendingHuaweiBindings 测试兼容）。
+async function loadPendingHuaweiBindingsFromDatabase() {
+  if (!pool) return;
+  const [rows] = await pool.execute('SELECT token, payload_encrypted, expires_at FROM pending_huawei_bindings WHERE expires_at > ?', [new Date()]);
+  for (const row of rows) {
+    if (pendingHuaweiBindings.has(row.token)) continue;
+    try {
+      pendingHuaweiBindings.set(row.token, {
+        ...JSON.parse(huaweiPendingPhoneCipher.decrypt(row.payload_encrypted)),
+        persisted: true
+      });
+    } catch (error) {
+      console.error('Pending Huawei binding decrypt failed');
+    }
+  }
+}
+
+// 待绑定凭据写入数据库并通过 outbox 同步到其余节点。
+async function persistPendingHuaweiBinding(token, entry) {
+  const { persisted, ...payload } = entry;
+  const encrypted = huaweiPendingPhoneCipher.encrypt(JSON.stringify(payload));
+  try {
+    await syncIntegration.outboxStore.savePendingHuaweiBinding(token, encrypted, new Date(entry.createdAt + HUAWEI_BIND_TTL_MS));
+    await capture.emitUpsert(pool, 'pending_huawei_bindings', {
+      token,
+      payload_encrypted: encrypted,
+      expires_at: new Date(entry.createdAt + HUAWEI_BIND_TTL_MS),
+      created_at: new Date(entry.createdAt)
+    });
+  } catch (error) {
+    console.error('Pending Huawei binding persist failed:', error.code || error.name);
+  }
+}
+
+// 删除待绑定凭据（消费/过期）并同步删除事件。
+async function forgetPendingHuaweiBinding(token) {
+  pendingHuaweiBindings.delete(token);
+  try {
+    await syncIntegration.outboxStore.deletePendingHuaweiBinding(token);
+    await capture.emitDelete(pool, 'pending_huawei_bindings', token);
+  } catch (error) {
+    console.error('Pending Huawei binding delete failed:', error.code || error.name);
+  }
 }
 
 app.use((req, res, next) => (isUserImportRequest(req) ? next() : defaultJsonParser(req, res, next)));
@@ -357,6 +468,10 @@ async function saveSettingValues(changes) {
     `INSERT INTO settings (setting_key, setting_value) VALUES ${changes.map(() => '(?, ?)').join(', ')} ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
     changes.flat()
   );
+  // 同步 settings 变更（捕获器在 SYNC_ENABLED=false 或回放上下文中为无操作）。
+  for (const [settingKey, settingValue] of changes) {
+    await capture.emitUpsert(pool, 'settings', { setting_key: settingKey, setting_value: String(settingValue) });
+  }
 }
 
 async function isSettingEnabled(key, database = pool) {
@@ -3069,9 +3184,15 @@ function pendingHuaweiBinding(token) {
   const entry = pendingHuaweiBindings.get(normalizeText(token));
   if (!entry || Date.now() - entry.createdAt >= HUAWEI_BIND_TTL_MS) {
     pendingHuaweiBindings.delete(normalizeText(token));
+    if (entry) void forgetPendingHuaweiBinding(normalizeText(token));
     return null;
   }
   return entry;
+}
+
+// 消费待绑定凭据：内存 + 数据库 + 同步删除事件。
+async function dropPendingHuaweiBinding(token) {
+  await forgetPendingHuaweiBinding(normalizeText(token));
 }
 
 async function completeHuaweiQuickLogin(req, res, identity, config, result, linkIntent = false, currentUser = null, sessionDays = DEFAULT_SESSION_DAYS) {
@@ -3282,6 +3403,7 @@ app.post(HUAWEI_QUICK_LOGIN_PATH, asyncHandler(async (req, res) => {
       clientId: normalizeText(req.body.client_id), requireVerifiedPhone,
       sessionDays, createdAt: Date.now(), inProgress: false
     });
+    await persistPendingHuaweiBinding(bindingToken, pendingHuaweiBindings.get(bindingToken));
     return res.json({ binding_required: true, binding_token: bindingToken,
       phone_available: Boolean(identity.phone && identity.phoneVerified),
       phone_status: !identity.phone ? 'not_returned' : identity.phoneVerified ? 'verified' : 'unverified' });
@@ -3298,7 +3420,7 @@ app.post(HUAWEI_SKIP_PATH, asyncHandler(async (req, res) => {
   if (normalizeText(req.body.client_id) !== entry.clientId) return res.status(403).json({ error: 'forbidden', error_description: '登录客户端不一致' });
   // 旧版待绑定凭据可能缺少手机号；对 QFLI 客户端跳过建号同样要求已核验手机号。
   if (entry.requireVerifiedPhone && !hasVerifiedHuaweiPhone(entry.identity)) {
-    pendingHuaweiBindings.delete(token);
+    await dropPendingHuaweiBinding(token);
     return respondHuaweiVerifiedPhoneRequired(res);
   }
   entry.inProgress = true;
@@ -3310,7 +3432,7 @@ app.post(HUAWEI_SKIP_PATH, asyncHandler(async (req, res) => {
       if (error.message === HUAWEI_VERIFIED_PHONE_REQUIRED) return respondHuaweiVerifiedPhoneRequired(res);
       return res.status(400).json({ error: 'invalid_request', error_description: error.message });
     }
-    pendingHuaweiBindings.delete(token);
+    await dropPendingHuaweiBinding(token);
     return await completeHuaweiQuickLogin(req, res, entry.identity, entry.config, result, false, null, entry.sessionDays);
   } finally {
     entry.inProgress = false;
@@ -3333,7 +3455,7 @@ app.post(HUAWEI_BIND_PATH, asyncHandler(async (req, res) => {
   }
   // 绑定已有账号对 QFLI 客户端同样要求华为返回已核验手机号，与建号口径保持一致。
   if (entry.requireVerifiedPhone && !hasVerifiedHuaweiPhone(entry.identity)) {
-    pendingHuaweiBindings.delete(token);
+    await dropPendingHuaweiBinding(token);
     return respondHuaweiVerifiedPhoneRequired(res);
   }
   entry.inProgress = true;
@@ -3347,7 +3469,7 @@ app.post(HUAWEI_BIND_PATH, asyncHandler(async (req, res) => {
       return res.status(409).json({ error: 'conflict', error_description: error.message });
     }
     if (result.user.id !== tokenData.user_id) return res.status(409).json({ error: 'conflict', error_description: '华为账号已绑定其他用户' });
-    pendingHuaweiBindings.delete(token);
+    await dropPendingHuaweiBinding(token);
     return res.json({ linked: true });
   } finally {
     entry.inProgress = false;
@@ -6029,6 +6151,7 @@ app.put('/api/admin/smtp', asyncHandler(async (req, res) => {
   adminSettingsOverrides = next;
 
   applySmtpSettings(smtp);
+  await emitAdminSettingsChange();
 
   await recordAdminLog({ admin, req, action: 'update_smtp_settings', detail: `host:${normalizeText(req.body.host) || 'unchanged'} port:${port ?? 'unchanged'}` });
   res.json({ ...getSmtpSettings(), message_key: 'smtp.saved', message: '发件设置已保存，重启后仍然生效' });
@@ -6062,6 +6185,7 @@ app.put('/api/admin/turnstile', asyncHandler(async (req, res) => {
   adminSettingsStore.save(next);
   adminSettingsOverrides = next;
   turnstileSettings = next.turnstile;
+  await emitAdminSettingsChange();
   await recordAdminLog({ admin, req, action: 'update_turnstile_settings', detail: siteKey ? 'configured' : 'cleared' });
   res.json({ siteKey, hasSecretKey: Boolean(secretKey), message: 'Turnstile 设置已保存，重启后仍然生效' });
 }));
@@ -6467,6 +6591,8 @@ const phoneIntegration = require('./services/phone-routes')({
     const next = { ...adminSettingsOverrides, phoneAuth: config };
     adminSettingsStore.save(next);
     adminSettingsOverrides = next;
+    // 号码认证配置同样需要广播给其余节点，回放端会重建内存投影。
+    void emitAdminSettingsChange();
   },
   AccountTransactionAbort, normalizeSessionDays, getOidcReturnPath, isSafeFrontendPath, validateAuthorizationRequest,
   buildAuthorizationResponse, isSettingEnabled, isUserBanned, isUsableMailbox, getClientIp, serializeUser,
@@ -6536,6 +6662,9 @@ async function bootstrap({ databasePool, port = PORT, host = process.env.HOST ||
   Captcha = new CaptchaModel(pool);
   await refreshOidcProvidersFromDatabase();
   await getSettingValue('registration_enabled');
+  // 多节点同步：先装配捕获器与引擎，再从数据库恢复待绑定华为凭据。
+  await syncIntegration.start();
+  try { await loadPendingHuaweiBindingsFromDatabase(); } catch (error) { console.error('Pending Huawei binding load failed:', error.code || error.name); }
   const server = await new Promise((resolve, reject) => {
     const listener = app.listen(port, host, () => resolve(listener));
     listener.once('error', reject);
@@ -6549,6 +6678,7 @@ async function bootstrap({ databasePool, port = PORT, host = process.env.HOST ||
     server,
     async close() {
       clearInterval(timer);
+      syncIntegration.stop();
       await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       if (databasePool) await databasePool.end();
       else await closePool();
@@ -6570,4 +6700,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { bootstrap, __pendingHuaweiBindings: pendingHuaweiBindings };
+module.exports = { bootstrap, __pendingHuaweiBindings: pendingHuaweiBindings, __syncIntegration: syncIntegration, __adminSettings: () => adminSettingsStore, __reloadAdminSettings: reloadAdminSettingsFromEncryptedDoc, __getTurnstileSettings: () => turnstileSettings, __getOidcProviders: () => OIDC_PROVIDERS };

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const capture = require('../services/sync/capture');
 
 // 合规要求（公安安全评估）：登录、注册日志需留存「用户ID、登录平台、登录类型、IP、
 // 源端口、时间」不少于 365 天。字段名与含义在此固定，其他模块不要另起一套。
@@ -49,7 +50,9 @@ class LoginLogModel {
         String(loginType || '').slice(0, 32), String(userAgent || '').slice(0, 255),
         this.normalizeResult(result), String(detail || '').slice(0, 255)]
     );
-    return this.findById(id);
+    const row = await this.findById(id);
+    if (row && capture.isCaptureActive()) await capture.emitUpsert(this.pool, 'login_logs', row);
+    return row;
   }
 
   async findById(id) {

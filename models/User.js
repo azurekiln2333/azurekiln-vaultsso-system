@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { normalizePhone, normalizeParts, toE164, DEFAULT_COUNTRY_CODE } = require('../services/phone');
+const capture = require('../services/sync/capture');
 
 const USER_ROLE_ADMIN = 'admin';
 const USER_ROLE_USER = 'user';
@@ -95,7 +96,9 @@ class UserModel {
       ]
     );
 
-    return this.findById(id);
+    const created = await this.findById(id);
+    if (created && capture.isCaptureActive()) await capture.emitUpsert(this.pool, 'users', created);
+    return created;
   }
 
   async findById(id) {
@@ -289,6 +292,7 @@ class UserModel {
     )) {
       throw Object.assign(new Error('Phone update did not persist'), { code: 'PHONE_UPDATE_NOT_PERSISTED' });
     }
+    if (updated && capture.isCaptureActive()) await capture.emitUpsert(this.pool, 'users', updated);
     return updated;
   }
 
@@ -298,6 +302,10 @@ class UserModel {
       "UPDATE users SET password = ? WHERE id = ? AND status <> 'deleted'",
       [hashedPassword, id]
     );
+    if (capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return true;
   }
 
@@ -312,6 +320,10 @@ class UserModel {
        WHERE id = ? AND status <> 'deleted' AND email = ? AND (password IS NULL OR password = '')`,
       [hashedPassword, true, id, verifiedEmail]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -323,6 +335,10 @@ class UserModel {
        WHERE id = ? AND status <> 'deleted' AND email = ?`,
       [newEmail, true, id, expectedEmail]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -334,6 +350,10 @@ class UserModel {
        WHERE id = ? AND status <> 'deleted' AND email = ? AND (email_verified = FALSE OR email_verified IS NULL)`,
       [true, id, expectedEmail]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -345,6 +365,10 @@ class UserModel {
        WHERE id = ? AND status <> 'deleted' AND phone_e164 IS NULL`,
       [normalized.countryCode, normalized.nationalNumber, Boolean(verified), verified ? new Date() : null, id]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -353,6 +377,10 @@ class UserModel {
       "UPDATE users SET phone_verified = TRUE, phone_verified_at = ? WHERE id = ? AND status <> 'deleted' AND phone_e164 = ? AND phone_verified = FALSE",
       [new Date(), id, phoneE164]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -365,6 +393,10 @@ class UserModel {
       "UPDATE users SET totp_last_counter = ? WHERE id = ? AND status <> 'deleted' AND totp_last_counter < ?",
       [counter, id, counter]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -372,6 +404,10 @@ class UserModel {
     const [result] = await this.pool.execute(
       "UPDATE users SET totp_secret = ?, totp_last_counter = -1 WHERE id = ? AND status <> 'deleted' AND totp_enabled = FALSE", [secret, id]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -380,6 +416,10 @@ class UserModel {
       "UPDATE users SET totp_enabled = TRUE, recovery_codes = ? WHERE id = ? AND status <> 'deleted' AND totp_secret = ? AND totp_enabled = FALSE",
       [recoveryCodes, id, secret]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -388,11 +428,18 @@ class UserModel {
       "UPDATE users SET recovery_codes = ? WHERE id = ? AND status <> 'deleted' AND recovery_codes = ?",
       [next, id, previous]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'users', row);
+    }
     return result.affectedRows === 1;
   }
 
   async delete(id) {
-    await this.pool.execute("DELETE FROM users WHERE id = ? AND status <> 'deleted'", [id]);
+    const [result] = await this.pool.execute("DELETE FROM users WHERE id = ? AND status <> 'deleted'", [id]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'users', id);
+    }
     return true;
   }
 }
