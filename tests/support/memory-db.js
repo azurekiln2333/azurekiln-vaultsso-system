@@ -346,7 +346,8 @@ class MemoryPool {
     if (lower === 'delete from pending_huawei_bindings where token = ?') {
       return [this.deleteRows(this.pendingHuaweiBindings, row => row.token === params[0]), []];
     }
-    if (lower === 'select * from pending_huawei_bindings where expires_at > ?') {
+    if (lower === 'select * from pending_huawei_bindings where expires_at > ?'
+      || lower === 'select token, payload_encrypted, expires_at from pending_huawei_bindings where expires_at > ?') {
       return [this.pendingHuaweiBindings.filter(row => new Date(row.expires_at) > new Date(params[0])).map(clone), []];
     }
     if (lower === 'delete from pending_huawei_bindings where expires_at < ?') {

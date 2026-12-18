@@ -118,7 +118,11 @@ const i18n = window.VaultI18n;
         modal.classList.add('show');
         const firstInput = modal.querySelector('input');
         if (firstInput) {
-          window.setTimeout(() => firstInput.focus(), 20);
+          window.setTimeout(() => {
+            if (modal.classList.contains('show') && !modal.contains(document.activeElement)) {
+              firstInput.focus();
+            }
+          }, 20);
         }
       }
     }
