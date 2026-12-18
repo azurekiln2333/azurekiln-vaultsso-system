@@ -42,9 +42,15 @@ test('normal database startup only reads schema metadata; explicit initializatio
     await initDatabase({ initializeSchema: true });
     assert.ok(statements.some(([sql]) => /CREATE TABLE IF NOT EXISTS users/i.test(sql)));
     assert.ok(statements.some(([sql]) => /CREATE TABLE IF NOT EXISTS captcha_challenges/i.test(sql)));
+    for (const table of ['sync_outbox', 'sync_applied_events', 'sync_peers', 'sync_conflicts', 'pending_huawei_bindings']) {
+      assert.ok(statements.some(([sql]) => new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`, 'i').test(sql)), `missing CREATE TABLE for ${table}`);
+    }
+    assert.ok(statements.some(([sql]) => /CREATE TABLE IF NOT EXISTS sync_outbox[\s\S]*seq BIGINT AUTO_INCREMENT PRIMARY KEY[\s\S]*event_id VARCHAR\(64\) NOT NULL UNIQUE/i.test(sql)));
+    assert.ok(statements.some(([sql]) => /CREATE TABLE IF NOT EXISTS sync_conflicts[\s\S]*resolved_at DATETIME\(3\) DEFAULT NULL[\s\S]*resolution VARCHAR\(32\) DEFAULT NULL/i.test(sql)));
+    assert.ok(statements.some(([sql]) => /CREATE TABLE IF NOT EXISTS pending_huawei_bindings[\s\S]*token VARCHAR\(128\) PRIMARY KEY[\s\S]*payload_encrypted TEXT NOT NULL/i.test(sql)));
     assert.ok(statements.some(([sql]) => /CREATE TABLE IF NOT EXISTS clients[\s\S]*require_pkce BOOLEAN NOT NULL DEFAULT TRUE/i.test(sql)));
     assert.ok(statements.some(([sql]) => /ALTER TABLE clients ADD COLUMN require_pkce BOOLEAN NOT NULL DEFAULT TRUE AFTER is_active/i.test(sql)));
-    assert.equal(SCHEMA_VERSION, 8);
+    assert.equal(SCHEMA_VERSION, 9);
     // 注销（任务4）与日志合规（任务3）的 users / login_logs 变更必须在同一份迁移里共存。
     assert.ok(statements.some(([sql]) => /CREATE TABLE IF NOT EXISTS users[\s\S]*status VARCHAR\(16\) NOT NULL DEFAULT 'active'[\s\S]*deleted_at DATETIME\(3\) DEFAULT NULL/i.test(sql)));
     assert.ok(statements.some(([sql]) => /ALTER TABLE users ADD COLUMN status VARCHAR\(16\) NOT NULL DEFAULT 'active'/i.test(sql)));

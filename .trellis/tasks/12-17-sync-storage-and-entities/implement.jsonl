@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Cross-layer data flow and contract thinking guide"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Code reuse and constant search discipline"}
+{"file": ".trellis/tasks/12-17-multi-node-sync/research/state-and-write-audit.md", "reason": "Complete state and write-path audit across all 16 MySQL tables and local state"}
+{"file": ".trellis/tasks/12-17-multi-node-sync/design.md", "reason": "Authoritative frozen multi-node sync schema, wire protocol, and file ownership contract"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend conventions index"}
+{"file": ".trellis/spec/backend/deployment.md", "reason": "Deployment, migration, and secret persistence boundaries"}
+{"file": ".trellis/spec/backend/account-erasure.md", "reason": "Account erasure permanent tombstone and pseudonymization contract"}
+{"file": ".trellis/spec/backend/account-bindings.md", "reason": "Huawei and phone identity binding uniqueness contracts"}

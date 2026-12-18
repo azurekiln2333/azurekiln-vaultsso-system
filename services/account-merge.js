@@ -4,6 +4,7 @@ const ExternalIdentityModel = require('../models/ExternalIdentity');
 const SessionModel = require('../models/Session');
 const TokenModel = require('../models/Token');
 const { toE164 } = require('./phone');
+const capture = require('./sync/capture');
 
 class AccountMergeError extends Error {
   constructor(message, code = 'account_merge_conflict') {
@@ -99,6 +100,7 @@ async function mergeHuaweiAccount({ pool, targetUserId, sourceUserId, provenIden
     await connection.beginTransaction();
     transaction = true;
     const users = new UserModel(connection);
+    return await capture.runDeferredNotify(async () => {
     const [lockedUsers] = await connection.execute(
       'SELECT * FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE', [targetUserId, sourceUserId]
     );
@@ -149,6 +151,10 @@ async function mergeHuaweiAccount({ pool, targetUserId, sourceUserId, provenIden
       const [updated] = await connection.execute('UPDATE user_identities SET user_id = ? WHERE id = ?', [targetUserId, row.id]);
       if (updated.affectedRows !== 1) throw new AccountMergeError('Identity transfer failed');
     }
+    const movedFromSource = capture.isCaptureActive()
+      ? (await new ExternalIdentityModel(connection).findByUserId(targetUserId))
+        .filter(row => sourceRows.some(source => source.id === row.id))
+      : [];
     const [usage] = await connection.execute('SELECT * FROM user_app_usage WHERE user_id = ? ORDER BY last_used_at DESC, client_id ASC FOR UPDATE', [sourceUserId]);
     for (const row of usage) {
       await connection.execute(
@@ -159,6 +165,13 @@ async function mergeHuaweiAccount({ pool, targetUserId, sourceUserId, provenIden
            last_used_at = GREATEST(last_used_at, VALUES(last_used_at))`,
         [targetUserId, row.client_id, row.client_name, row.first_used_at, row.last_used_at]
       );
+    }
+    const mergedUsageRows = [];
+    if (capture.isCaptureActive() && usage.length) {
+      const [appUsage] = await connection.execute('SELECT * FROM user_app_usage WHERE user_id = ? ORDER BY last_used_at DESC, client_id ASC FOR UPDATE', [targetUserId]);
+      for (const item of appUsage) {
+        if (usage.some(row => row.client_id === item.client_id)) mergedUsageRows.push(item);
+      }
     }
     if (phoneToBind) {
       if (sourcePhone) await users.update(sourceUserId, { phone: '' });
@@ -176,11 +189,21 @@ async function mergeHuaweiAccount({ pool, targetUserId, sourceUserId, provenIden
     if (deleted.affectedRows !== 1) throw new AccountMergeError('Source account deletion failed');
 
     const mergedUser = await users.findById(targetUserId);
+    if (capture.isCaptureActive()) {
+      const events = [];
+      for (const row of movedFromSource) events.push({ entity_type: 'user_identities', entity_key: row.id, op: 'upsert', payload: row });
+      for (const row of mergedUsageRows) events.push({ entity_type: 'user_app_usage', entity_key: `${row.user_id}::${row.client_id}`, op: 'upsert', payload: row });
+      events.push({ entity_type: 'email_verification_codes', entity_key: `user_id:${targetUserId}`, op: 'delete_where', payload: { column: 'user_id', value: targetUserId } });
+      events.push({ entity_type: 'users', entity_key: sourceUserId, op: 'delete', payload: { key: sourceUserId } });
+      await capture.emitBatch(connection, events, { deferredNotify: true });
+    }
     await connection.commit();
     transaction = false;
     committed = true;
+    capture.notifyCommitted();
     return { userId: targetUserId, movedIdentityIds: sourceRows.map(row => row.id),
       phoneTransferred: Boolean(sourcePhone), phoneBinding, user: mergedUser };
+    });
   } catch (error) {
     if (transaction) await connection.rollback();
     throw error;

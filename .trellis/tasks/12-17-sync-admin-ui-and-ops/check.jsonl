@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Verify cross-layer contract alignment"}
+{"file": ".trellis/tasks/12-17-multi-node-sync/design.md", "reason": "Verify implementation matches frozen sync design and file ownership boundaries"}
+{"file": ".trellis/spec/frontend/surface-guidelines.md", "reason": "Verify admin SPA visual, route, statusBar, and CSP compliance"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Verify new backend spec is written in English and registered in index"}

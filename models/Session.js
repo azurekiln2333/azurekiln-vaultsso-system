@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { withActiveAccount } = require('../services/account-write');
+const capture = require('../services/sync/capture');
 
 class SessionModel {
   constructor(pool) {
@@ -14,7 +15,11 @@ class SessionModel {
          VALUES (?, ?, ?, ?, ?, ?)`,
         [id, userId, token, String(ip || '').slice(0, 45), String(userAgent || '').slice(0, 255), new Date(expiresAt)]
       );
-      return new SessionModel(database).findById(id);
+      const created = await new SessionModel(database).findById(id);
+      if (created && capture.isCaptureActive()) {
+        await capture.emitUpsert(database, 'sessions', created, { deferredNotify: true });
+      }
+      return created;
     });
   }
 
@@ -43,6 +48,10 @@ class SessionModel {
 
   async revoke(id) {
     await this.pool.execute('UPDATE sessions SET revoked_at = ? WHERE id = ?', [new Date(), id]);
+    if (capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'sessions', row);
+    }
   }
 
   async extend(id, expiresAt) {
@@ -50,21 +59,39 @@ class SessionModel {
       'UPDATE sessions SET expires_at = ? WHERE id = ? AND revoked_at IS NULL AND expires_at > ?',
       [new Date(expiresAt), id, new Date()]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.findById(id);
+      if (row) await capture.emitUpsert(this.pool, 'sessions', row);
+    }
     return result.affectedRows === 1;
   }
 
   async revokeAllForUser(userId, exceptSessionId = null) {
+    const active = capture.isCaptureActive();
+    let rows = [];
+    if (active) {
+      const [found] = exceptSessionId
+        ? await this.pool.execute('SELECT * FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND id <> ?', [userId, exceptSessionId])
+        : await this.pool.execute('SELECT * FROM sessions WHERE user_id = ? AND revoked_at IS NULL', [userId]);
+      rows = found;
+    }
+    const revokedAt = new Date();
     if (exceptSessionId) {
       await this.pool.execute(
         'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND id <> ?',
-        [new Date(), userId, exceptSessionId]
+        [revokedAt, userId, exceptSessionId]
       );
-      return;
+    } else {
+      await this.pool.execute(
+        'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+        [revokedAt, userId]
+      );
     }
-    await this.pool.execute(
-      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
-      [new Date(), userId]
-    );
+    if (active && rows.length) {
+      for (const row of rows) {
+        await capture.emitUpsert(this.pool, 'sessions', { ...row, revoked_at: revokedAt });
+      }
+    }
   }
 
   async deleteExpired() {

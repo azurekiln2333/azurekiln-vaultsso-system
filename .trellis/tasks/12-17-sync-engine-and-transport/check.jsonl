@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Verify cross-layer contract alignment"}
+{"file": ".trellis/tasks/12-17-multi-node-sync/design.md", "reason": "Verify implementation matches frozen sync design and file ownership boundaries"}
+{"file": ".trellis/spec/backend/deployment.md", "reason": "Verify no automatic migration or secret exposure"}
+{"file": ".trellis/spec/backend/proxy-addresses.md", "reason": "Verify strict CIDR/IP allowlist and production HTTPS enforcement"}

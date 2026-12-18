@@ -24,7 +24,8 @@ function likeValue(value, pattern) {
 }
 
 function rowKey(row) {
-  return row.id ?? row.code ?? row.provider_key ?? row.setting_key ?? row.rate_key
+  return row.id ?? row.code ?? row.provider_key ?? row.setting_key ?? row.rate_key ?? row.event_id ?? row.node_id
+    ?? row.token ?? row.rate_key
     ?? (row.user_id && row.client_id ? JSON.stringify([row.user_id, row.client_id]) : undefined);
 }
 
@@ -36,7 +37,7 @@ function assertUniqueRows(rows, keyOf, message) {
 }
 
 function assertUserUniqueness(rows) {
-  assertUniqueRows(rows, row => row.username.toLowerCase(), 'Duplicate username');
+  assertUniqueRows(rows, row => row.username.toLowerCase(), 'Duplicate username', 'ER_DUP_ENTRY');
   assertUniqueRows(rows, row => row.email.toLowerCase(), 'Duplicate email');
   assertUniqueRows(rows, row => row.phone_e164 || null, 'Duplicate phone_e164');
 }
@@ -44,6 +45,31 @@ function assertUserUniqueness(rows) {
 function assertIdentityUniqueness(rows) {
   assertUniqueRows(rows, row => JSON.stringify([row.provider, row.provider_user_id]), 'Duplicate identity');
   assertUniqueRows(rows, row => row.provider_secondary_id ? JSON.stringify([row.provider, row.provider_secondary_id]) : null, 'Duplicate secondary identity');
+}
+
+// Unique-key violations on rows written through the generic sync path (e.g. remote
+// user replay) must be catchable as ER_DUP_ENTRY by entities.js so they can be
+// quarantined into sync_conflicts instead of aborting the whole transaction.
+function assertSyncUniqueness(table, row, allRows, ignoreKey) {
+  if (table === 'users') {
+    for (const [column, label] of [['username', 'Duplicate username'], ['email', 'Duplicate email'], ['phone_e164', 'Duplicate phone_e164']]) {
+      const value = row[column];
+      if (value === null || value === undefined || value === '') continue;
+      const clash = allRows.some(other => {
+        if (other === row) return false;
+        if (ignoreKey && other[ignoreKey[0]] === ignoreKey[1]) return false;
+        const otherValue = other[column];
+        if (otherValue === null || otherValue === undefined) return false;
+        return String(otherValue).toLowerCase() === String(value).toLowerCase();
+      });
+      if (clash) throw Object.assign(new Error(label), { code: 'ER_DUP_ENTRY' });
+    }
+  }
+  if (table === 'user_identities') {
+    const isClash = (col) => row[col] && allRows.some(other => other !== row && other.provider === row.provider && other[col] === row[col]);
+    if (isClash('provider_user_id')) throw Object.assign(new Error('Duplicate identity'), { code: 'ER_DUP_ENTRY' });
+    if (isClash('provider_secondary_id')) throw Object.assign(new Error('Duplicate secondary identity'), { code: 'ER_DUP_ENTRY' });
+  }
 }
 
 class MemoryConnection {
@@ -141,6 +167,13 @@ class MemoryPool {
     this.sessions = [];
     this.rateLimits = [];
     this.captchas = [];
+    this.syncOutbox = [];
+    this.syncAppliedEvents = [];
+    this.syncPeers = [];
+    this.syncConflicts = [];
+    this.pendingHuaweiBindings = [];
+    this.syncEntityHlc = [];
+    this.nextSyncOutboxSeq = 1;
   }
 
   async getConnection() {
@@ -154,6 +187,184 @@ class MemoryPool {
   async execute(sql, params = []) {
     const normalized = normalizeSql(sql);
     const lower = normalized.toLowerCase();
+
+    // ---- Multi-node sync storage tables (schema v9) ----
+    if (lower.startsWith('insert into sync_outbox ')) {
+      // SQL: VALUES (NULL, event_id, origin_node_id, hlc, tx_id, entity_type, entity_key, op, payload, created_at)
+      const [eventId, originNodeId, hlc, txId, entityType, entityKey, op, payload, createdAt] = params;
+      if (this.syncOutbox.some(row => row.event_id === eventId)) {
+        throw Object.assign(new Error('Duplicate entry for key event_id'), { code: 'ER_DUP_ENTRY' });
+      }
+      const seq = this.nextSyncOutboxSeq;
+      this.nextSyncOutboxSeq += 1;
+      const row = {
+        seq,
+        event_id: eventId,
+        origin_node_id: originNodeId,
+        hlc,
+        tx_id: txId ?? null,
+        entity_type: entityType,
+        entity_key: entityKey,
+        op,
+        payload: payload === null || payload === undefined ? null : (typeof payload === 'string' ? JSON.parse(payload) : clone(payload)),
+        created_at: createdAt ?? now()
+      };
+      this.syncOutbox.push(row);
+      return [{ affectedRows: 1, insertId: seq }, []];
+    }
+    if (lower.startsWith('insert ignore into sync_outbox ')) {
+      const [eventId] = params;
+      if (this.syncOutbox.some(row => row.event_id === eventId)) return [{ affectedRows: 0 }, []];
+      return MemoryPool.prototype.execute.call(this, normalized.replace(/^insert ignore into sync_outbox /i, 'INSERT INTO sync_outbox '), params);
+    }
+    if (/^select \* from sync_outbox where seq > \? and origin_node_id <> \? order by seq asc limit \?$/.test(lower)) {
+      const [afterSeq, excludeOrigin, limit] = params;
+      const rows = this.syncOutbox.filter(row => Number(row.seq) > Number(afterSeq) && row.origin_node_id !== excludeOrigin)
+        .sort((a, b) => Number(a.seq) - Number(b.seq)).slice(0, Number(limit) || 200).map(clone);
+      return [rows, []];
+    }
+    if (/^select \* from sync_outbox where seq > \? and origin_node_id <> \? and entity_type in \(/.test(lower)) {
+      return [this.syncOutbox.filter(row => Number(row.seq) > Number(params[0]) && row.origin_node_id !== params[1]).sort((a, b) => Number(a.seq) - Number(b.seq)).slice(0, Number(params.at(-1)) || 200).map(clone), []];
+    }
+    if (/^select \* from sync_outbox where seq > \? order by seq asc limit \?$/.test(lower)) {
+      const [afterSeq, limit] = params;
+      return [this.syncOutbox.filter(row => Number(row.seq) > Number(afterSeq))
+        .sort((a, b) => Number(a.seq) - Number(b.seq)).slice(0, Number(limit) || 200).map(clone), []];
+    }
+    if (lower === 'select min(seq) as min_seq, max(seq) as latest_seq, count(*) as count from sync_outbox') {
+      const seqs = this.syncOutbox.map(row => Number(row.seq));
+      return [[{ min_seq: seqs.length ? Math.min(...seqs) : null, latest_seq: seqs.length ? Math.max(...seqs) : 0, count: seqs.length }], []];
+    }
+    if (lower === 'select * from sync_outbox where event_id = ?') {
+      return [this.syncOutbox.filter(row => row.event_id === params[0]).map(clone), []];
+    }
+    if (/^delete from sync_outbox where seq <= \?$/.test(lower)) {
+      const before = this.syncOutbox.length;
+      const kept = this.syncOutbox.filter(row => Number(row.seq) > Number(params[0]));
+      this.syncOutbox.splice(0, this.syncOutbox.length, ...kept);
+      return [{ affectedRows: before - this.syncOutbox.length }, []];
+    }
+    if (/^delete from sync_outbox where created_at < \?$/.test(lower)) {
+      return [this.deleteRows(this.syncOutbox, row => new Date(row.created_at) < new Date(params[0])), []];
+    }
+    if (lower.startsWith('insert ignore into sync_applied_events ')) {
+      const [eventId, originNodeId, originSeq, hlc, appliedAt] = params;
+      if (this.syncAppliedEvents.some(row => row.event_id === eventId)) return [{ affectedRows: 0 }, []];
+      this.syncAppliedEvents.push({ event_id: eventId, origin_node_id: originNodeId, origin_seq: Number(originSeq) || 0, hlc, applied_at: appliedAt ?? now() });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (lower.startsWith('insert into sync_applied_events ')) {
+      const [eventId, originNodeId, originSeq, hlc, appliedAt] = params;
+      if (this.syncAppliedEvents.some(row => row.event_id === eventId)) {
+        throw Object.assign(new Error('Duplicate entry for key event_id'), { code: 'ER_DUP_ENTRY' });
+      }
+      this.syncAppliedEvents.push({ event_id: eventId, origin_node_id: originNodeId, origin_seq: Number(originSeq) || 0, hlc, applied_at: appliedAt ?? now() });
+      return [{ affectedRows: 1, insertId: eventId }, []];
+    }
+    if (lower === 'select 1 from sync_applied_events where event_id = ? limit 1') {
+      return [this.syncAppliedEvents.filter(row => row.event_id === params[0]).slice(0, 1).map(() => ({ 1: 1 })), []];
+    }
+    if (lower.startsWith('delete from sync_applied_events where applied_at < ?')) {
+      return [this.deleteRows(this.syncAppliedEvents, row => new Date(row.applied_at) < new Date(params[0])), []];
+    }
+    if (lower.startsWith('insert into sync_peers ')) {
+      const [nodeId, baseUrl, updatedAt] = params;
+      const existing = this.syncPeers.find(row => row.node_id === nodeId);
+      if (existing) {
+        existing.base_url = baseUrl;
+        if (updatedAt) existing.updated_at = updatedAt;
+      } else {
+        this.syncPeers.push({ node_id: nodeId, base_url: baseUrl, last_pushed_seq: 0, last_pulled_seq: 0,
+          status: 'unknown', consecutive_failures: 0, last_latency_ms: null, last_error: null, last_seen_at: null,
+          updated_at: updatedAt ?? now() });
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+    if (lower === 'select * from sync_peers order by node_id asc') {
+      return [this.syncPeers.slice().sort((a, b) => a.node_id.localeCompare(b.node_id)).map(clone), []];
+    }
+    if (lower === 'select * from sync_peers where node_id = ?') {
+      return [this.syncPeers.filter(row => row.node_id === params[0]).map(clone), []];
+    }
+    if (lower.startsWith('update sync_peers set ') && lower.endsWith(' where node_id = ?')) {
+      const setPart = normalized.slice(normalized.toLowerCase().indexOf(' set ') + 5, normalized.toLowerCase().lastIndexOf(' where '));
+      const assignments = setPart.split(',').map(part => part.trim());
+      const nodeId = params[params.length - 1];
+      const updates = assignments.map((assignment, index) => ({
+        column: assignment.split('=')[0].trim(),
+        value: params[index]
+      }));
+      return [this.updateRows(this.syncPeers, row => row.node_id === nodeId, row => {
+        updates.forEach(update => { row[update.column] = update.value; });
+      }), []];
+    }
+    if (lower.startsWith('insert into sync_conflicts ') || lower.startsWith('insert ignore into sync_conflicts ')) {
+      const ignore = lower.startsWith('insert ignore');
+      const [id, eventId, originNodeId, entityType, entityKey, conflictType, reason, incomingPayload, localPayload, createdAt] = params;
+      if (this.syncConflicts.some(row => row.id === id)) {
+        if (ignore) return [{ affectedRows: 0 }, []];
+        throw Object.assign(new Error('Duplicate entry for key id'), { code: 'ER_DUP_ENTRY' });
+      }
+      const parseMaybe = value => value === null || value === undefined ? null : (typeof value === 'string' ? JSON.parse(value) : clone(value));
+      this.syncConflicts.push({
+        id, event_id: eventId, origin_node_id: originNodeId, entity_type: entityType, entity_key: entityKey,
+        conflict_type: conflictType, reason, incoming_payload: parseMaybe(incomingPayload), local_payload: parseMaybe(localPayload),
+        resolved_at: null, resolution: null, created_at: createdAt ?? now()
+      });
+      return [{ affectedRows: 1, insertId: id }, []];
+    }
+    if (lower === 'select * from sync_conflicts where resolved_at is null order by created_at desc limit ?') {
+      const limit = Number(params[0]) || 100;
+      return [this.syncConflicts.filter(row => !row.resolved_at).sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, limit).map(clone), []];
+    }
+    if (lower === 'select * from sync_conflicts order by created_at desc limit ?') {
+      const limit = Number(params[0]) || 100;
+      return [this.syncConflicts.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, limit).map(clone), []];
+    }
+    if (lower === 'select count(*) as total from sync_conflicts where resolved_at is null') {
+      return [[{ total: this.syncConflicts.filter(row => !row.resolved_at).length }], []];
+    }
+    if (lower === 'select * from sync_conflicts where id = ?') {
+      return [this.syncConflicts.filter(row => row.id === params[0]).map(clone), []];
+    }
+    if (lower === 'update sync_conflicts set resolved_at = ?, resolution = ? where id = ?') {
+      return [this.updateRows(this.syncConflicts, row => row.id === params[2], row => { row.resolved_at = params[0]; row.resolution = params[1]; }), []];
+    }
+    if (lower.startsWith('insert into pending_huawei_bindings ')) {
+      const [token, payloadEncrypted, expiresAt, createdAt] = params;
+      const existing = this.pendingHuaweiBindings.find(row => row.token === token);
+      const row = { token, payload_encrypted: payloadEncrypted, expires_at: expiresAt, created_at: createdAt ?? now() };
+      if (existing) Object.assign(existing, row); else this.pendingHuaweiBindings.push(row);
+      return [{ affectedRows: 1 }, []];
+    }
+    if (lower === 'select * from pending_huawei_bindings where token = ?') {
+      return [this.pendingHuaweiBindings.filter(row => row.token === params[0]).map(clone), []];
+    }
+    if (lower === 'select * from pending_huawei_bindings order by created_at asc') {
+      return [this.pendingHuaweiBindings.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map(clone), []];
+    }
+    if (lower === 'delete from pending_huawei_bindings where token = ?') {
+      return [this.deleteRows(this.pendingHuaweiBindings, row => row.token === params[0]), []];
+    }
+    if (lower === 'select * from pending_huawei_bindings where expires_at > ?'
+      || lower === 'select token, payload_encrypted, expires_at from pending_huawei_bindings where expires_at > ?') {
+      return [this.pendingHuaweiBindings.filter(row => new Date(row.expires_at) > new Date(params[0])).map(clone), []];
+    }
+    if (lower === 'delete from pending_huawei_bindings where expires_at < ?') {
+      return [this.deleteRows(this.pendingHuaweiBindings, row => new Date(row.expires_at) < new Date(params[0])), []];
+    }
+    if (lower.startsWith('select * from settings') && lower.includes('setting_key =')) {
+      const matches = (row) => row.setting_key === params[0];
+      if (lower.endsWith('for update')) {
+        return [this.settings.filter(matches).map(clone), []];
+      }
+      return [this.settings.filter(matches).map(clone), []];
+    }
+
+    // NOTE: executeGenericSyncSql() runs LAST (see the fallback just before the
+    // unsupported-SQL throw). Running it first would shadow the legacy hand-written
+    // branches below and silently break email_verification_codes defaults,
+    // rate_limits IF(...) windowing and user_app_usage LEAST/GREATEST merging.
 
     if ((lower.startsWith('update users ') || lower.startsWith('delete from users ')) && lower.includes(" and status <> 'deleted'")) {
       const beforeId = normalized.slice(0, lower.indexOf('where id = ?'));
@@ -196,7 +407,16 @@ class MemoryPool {
       return [this.userAuthenticators.filter(row => row.user_id === params[0]).slice()
         .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id.localeCompare(b.id)).map(clone), []];
     }
-    if (lower.startsWith('insert into user_authenticators ')) {
+    if (lower === 'select * from user_authenticators where user_id = ? and activated_at is null') {
+      return [this.userAuthenticators.filter(row => row.user_id === params[0] && !row.activated_at).map(clone), []];
+    }
+    if (lower === 'select * from user_authenticators where user_id = ? and id = ?') {
+      return [this.userAuthenticators.filter(row => row.user_id === params[0] && row.id === params[1]).map(clone), []];
+    }
+    if (lower === 'select * from user_authenticators where user_id = ?') {
+      return [this.userAuthenticators.filter(row => row.user_id === params[0]).map(clone), []];
+    }
+    if (lower.startsWith('insert into user_authenticators (id, user_id, name, secret, session_id, security_state, expires_at, legacy_setup) values')) {
       const [id, userId, name, secret, sessionId, securityState, expiresAt, legacySetup] = params;
       this.userAuthenticators.push({ id, user_id: userId, name, secret, session_id: sessionId,
         security_state: securityState, expires_at: expiresAt, legacy_setup: legacySetup,
@@ -680,6 +900,14 @@ class MemoryPool {
       return [this.sessions.filter(row => row.token === params[0] && !row.revoked_at && new Date(row.expires_at) > new Date()).map(clone), []];
     }
 
+    // Sync capture reads the pre-image rows before revoking them.
+    if (lower === 'select * from sessions where user_id = ? and revoked_at is null') {
+      return [this.sessions.filter(row => row.user_id === params[0] && !row.revoked_at).map(clone), []];
+    }
+    if (lower === 'select * from sessions where user_id = ? and revoked_at is null and id <> ?') {
+      return [this.sessions.filter(row => row.user_id === params[0] && !row.revoked_at && row.id !== params[1]).map(clone), []];
+    }
+
     if (lower.startsWith('select id, user_id, token, ip_address, user_agent, created_at, expires_at from sessions where user_id = ? and revoked_at is null and expires_at > ? order by created_at desc')) {
       const rows = this.sessions
         .filter(row => row.user_id === params[0] && !row.revoked_at && new Date(row.expires_at) > new Date())
@@ -738,7 +966,7 @@ class MemoryPool {
       return [this.oidcProviders.filter(row => row.provider_key === params[0]).map(clone), []];
     }
 
-    if (lower.startsWith('insert into oidc_providers')) {
+    if (lower.startsWith('insert into oidc_providers (provider_key, provider_name, provider_type, enabled, client_id, client_secret,')) {
       const [providerKey, providerName, providerType, enabled, clientId, clientSecret, issuerUrl, discoveryUrl, authorizeUrl, tokenUrl, userinfoUrl, jwksUrl, scopes, tokenAuthMethod, clockTolerance, allowedAlgorithms, pkceEnabled, validateIdToken, requireEmailVerified, userinfoEmailPath, emailVerifiedPath, userinfoIdPath, userinfoSecondaryIdPath, userinfoUsernamePath, userinfoMethod, userinfoTokenIn, frontendCallbackPath, huaweiUnionScope] = params;
       const existing = this.oidcProviders.find(row => row.provider_key === providerKey);
       const values = { provider_key: providerKey, provider_name: providerName, provider_type: providerType, enabled: Boolean(enabled), client_id: clientId, client_secret: clientSecret, issuer_url: issuerUrl, discovery_url: discoveryUrl, authorize_url: authorizeUrl, token_url: tokenUrl, userinfo_url: userinfoUrl, jwks_url: jwksUrl, scopes, token_auth_method: tokenAuthMethod, clock_tolerance: clockTolerance, allowed_algorithms: allowedAlgorithms, pkce_enabled: Boolean(pkceEnabled), validate_id_token: Boolean(validateIdToken), require_email_verified: Boolean(requireEmailVerified), userinfo_email_path: userinfoEmailPath, email_verified_path: emailVerifiedPath, userinfo_id_path: userinfoIdPath, userinfo_secondary_id_path: userinfoSecondaryIdPath, userinfo_username_path: userinfoUsernamePath, userinfo_method: userinfoMethod, userinfo_token_in: userinfoTokenIn, frontend_callback_path: frontendCallbackPath, created_at: existing?.created_at || now(), updated_at: now() };
@@ -800,6 +1028,14 @@ class MemoryPool {
       const limit = Math.max(1, Number(params[0]) || 50);
       const rows = this.loginLogs.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, limit).map(clone);
       return [rows, []];
+    }
+
+    if (lower === 'select * from email_verification_codes where email = ? and purpose = ? and consumed_at is null') {
+      const [email, purpose] = params;
+      return [this.emailVerificationCodes
+        .filter(row => row.email === email && row.purpose === purpose && !row.consumed_at)
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .map(clone), []];
     }
 
     if (lower === 'select * from email_verification_codes where email = ? and purpose = ? and consumed_at is null and expires_at > ? order by created_at desc limit 1') {
@@ -1003,7 +1239,211 @@ class MemoryPool {
       return [this.deleteRows(this.authCodes, row => new Date(row.expires_at) < new Date(params[0])), []];
     }
 
+    // ---- Generic sync-storage fallback (services/sync/outbox.js & entities.js) ----
+    // Deliberately the LAST branch: every legacy hand-written statement above must win,
+    // otherwise reminder/rate-limit/usage semantics regress.
+    {
+      const generic = this.executeGenericSyncSql(normalized, lower, params);
+      if (generic) return generic;
+    }
+
     throw new Error(`Memory DB does not support SQL: ${normalized}`);
+  }
+
+  /**
+   * Generic sync-storage fallback. Called ONLY after every legacy hand-written branch
+   * declined the statement, and additionally limited to tables/queries the sync layer
+   * itself issues, so legacy reminder/rate-limit/usage semantics can never be shadowed.
+   */
+  executeGenericSyncSql(normalized, lower, params) {
+    // Deliberately NO table-level blocklist: this method runs last, so every legacy
+    // hand-written branch already had the chance to claim its statement. Narrow
+    // statement shapes below keep it from interpreting unrelated SQL.
+    const tables = {
+      users: this.users, clients: this.clients, oidc_providers: this.oidcProviders, settings: this.settings,
+      login_logs: this.loginLogs, pending_huawei_bindings: this.pendingHuaweiBindings, captcha_challenges: this.captchas,
+      rate_limits: this.rateLimits, user_authenticators: this.userAuthenticators, user_identities: this.userIdentities,
+      user_app_usage: this.userAppUsage, sessions: this.sessions, email_verification_codes: this.emailVerificationCodes,
+      auth_codes: this.authCodes, access_tokens: this.accessTokens, refresh_tokens: this.refreshTokens,
+      sync_entity_hlc: this.syncEntityHlc
+    };
+    const pkMap = {
+      users: ['id'], clients: ['id'], oidc_providers: ['provider_key'], settings: ['setting_key'], login_logs: ['id'],
+      pending_huawei_bindings: ['token'], captcha_challenges: ['id'], rate_limits: ['rate_key'],
+      user_authenticators: ['id'], user_identities: ['id'], user_app_usage: ['user_id', 'client_id'], sessions: ['id'],
+      email_verification_codes: ['id'], auth_codes: ['code'], access_tokens: ['id'], refresh_tokens: ['id'],
+      sync_entity_hlc: ['entity_type', 'entity_key']
+    };
+    const parseAssignments = (setPart) => setPart.split(',').map(part => part.trim()).map(assignment => {
+      const [column, ...rest] = assignment.split('=');
+      const raw = rest.join('=').trim();
+      return { column: column.trim(), raw };
+    });
+    const valueFor = (raw, index) => {
+      if (raw === '?') return params[index];
+      if (raw.toLowerCase() === 'null') return null;
+      if (raw.toLowerCase() === 'true') return true;
+      if (raw.toLowerCase() === 'false') return false;
+      return raw;
+    };
+    const findExisting = (rows, keyColumns, keyValues) => rows.find(row => keyColumns.every(col => row[col] === keyValues[col]));
+    const normalizeRow = row => {
+      if ('phone_country_code' in row || 'phone_number' in row) {
+        row.phone_e164 = row.phone_country_code && row.phone_number ? `+${row.phone_country_code}${row.phone_number}` : null;
+      }
+      return row;
+    };
+
+    const pkWhere = (pk) => pk.map(c => `${c} = ?`).join(' AND ');
+    void pkWhere;
+
+    // Generic SELECT: whole-table reads used by snapshot export (ORDER BY included).
+    if (lower.startsWith('select * from ')) {
+      const table = lower.slice('select * from '.length).split(' ')[0];
+      const rows = tables[table];
+      if (rows && /^select \* from [a-z_]+( order by [a-z_]+ asc)?$/.test(lower)) {
+        const orderBy = /order by ([a-z_]+) asc$/.exec(lower)?.[1];
+        const sorted = orderBy
+          ? rows.slice().sort((a, b) => String(a[orderBy] ?? '').localeCompare(String(b[orderBy] ?? '')))
+          : rows;
+        return [sorted.map(clone), []];
+      }
+    }
+    if (lower.startsWith('select hlc, deleted from sync_entity_hlc where entity_type = ? and entity_key = ?')) {
+      return [this.syncEntityHlc.filter(row => row.entity_type === params[0] && row.entity_key === params[1])
+        .map(row => ({ hlc: row.hlc, deleted: row.deleted })), []];
+    }
+    if (lower.startsWith('select hlc from sync_entity_hlc where entity_type = ? and entity_key = ?')) {
+      return [this.syncEntityHlc.filter(row => row.entity_type === params[0] && row.entity_key === params[1])
+        .map(row => ({ hlc: row.hlc })), []];
+    }
+    if (lower.startsWith('select * from ') && lower.includes(' where ')) {
+      const table = lower.slice('select * from '.length).split(' ')[0];
+      const rows = tables[table];
+      // Only PK equality lookups are generic; any extra clause (LIKE/IN/OR/ORDER BY)
+      // belongs to a legacy branch or is unsupported.
+      if (rows && /^select \* from [a-z_]+ where [a-z_]+ = \?( and [a-z_]+ = \?)?$/.test(lower)) {
+        const pk = pkMap[table];
+        const rest = lower.slice(('select * from ' + table + ' where ').length);
+        const pairs = rest.split(' and ').map(part => part.split(' = ')[0].trim());
+        if (pairs.length === pk.length && pairs.every((col, i) => col === pk[i])) {
+          return [rows.filter(row => pk.every((col, i) => row[col] === params[i])).map(clone), []];
+        }
+      }
+    }
+
+    // Generic INSERT ... ON DUPLICATE KEY UPDATE col = VALUES(col)
+    if (lower.startsWith('insert into ') && lower.includes(' on duplicate key update ')) {
+      const head = normalized.slice('insert into '.length, lower.indexOf(' on duplicate key update '));
+      const table = head.split(' ')[0];
+      const rows = tables[table];
+      // Special-case the legacy `INSERT ... SELECT` backfill (no VALUES(...) tuple).
+      if (rows && !/\bvalues\s*\(/i.test(head)) return null;
+      if (rows) {
+        const colMatch = head.match(/^[a-z_]+ \(([^)]+)\) values/i);
+        const cols = colMatch ? colMatch[1].split(',').map(s => s.trim()) : [];
+        const values = {};
+        cols.forEach((col, index) => { values[col] = params[index]; });
+        normalizeRow(values);
+        const keyColumns = pkMap[table];
+        const keyValues = {};
+        keyColumns.forEach(col => { keyValues[col] = values[col]; });
+        const existing = findExisting(rows, keyColumns, keyValues);
+        const updatePart = normalized.slice(lower.indexOf(' on duplicate key update ') + ' on duplicate key update '.length);
+        const updateAssignments = parseAssignments(updatePart);
+        if (existing) {
+          const merged = { ...existing };
+          updateAssignments.forEach(({ column, raw }) => {
+            const lowerRaw = raw.toLowerCase();
+            if (raw === '?') {
+              const at = updateAssignments.findIndex(a => a.column === column);
+              merged[column] = params[cols.length + at];
+            } else if (/^values\(/i.test(raw)) {
+              const src = /^values\(([^)]+)\)$/i.exec(raw)?.[1]?.trim();
+              if (src && src in values) merged[column] = values[src];
+            } else if (lowerRaw === 'null') merged[column] = null;
+            else if (lowerRaw === 'true') merged[column] = true;
+            else if (lowerRaw === 'false') merged[column] = false;
+          });
+          assertSyncUniqueness(table, merged, rows, keyColumns.map(col => [col, existing[col]]));
+          Object.assign(existing, merged);
+          return [{ affectedRows: 1 }, []];
+        }
+        assertSyncUniqueness(table, values, rows);
+        rows.push(values);
+        return [{ affectedRows: 1, insertId: values[keyColumns[0]] }, []];
+      }
+    }
+
+    // Generic INSERT IGNORE
+    if (lower.startsWith('insert ignore into ')) {
+      const table = lower.slice('insert ignore into '.length).split(' ')[0];
+      const rows = tables[table];
+      if (rows) {
+        const colMatch = lower.match(/^insert ignore into [a-z_]+ \(([^)]+)\) values/i);
+        const cols = colMatch ? colMatch[1].split(',').map(s => s.trim()) : [];
+        const values = {};
+        cols.forEach((col, index) => { values[col] = params[index]; });
+        normalizeRow(values);
+        const keyColumns = pkMap[table];
+        const keyValues = {};
+        keyColumns.forEach(col => { keyValues[col] = values[col]; });
+        if (findExisting(rows, keyColumns, keyValues)) return [{ affectedRows: 0 }, []];
+        rows.push(values);
+        return [{ affectedRows: 1 }, []];
+      }
+    }
+
+    // Generic INSERT (no ON DUPLICATE)
+    if (lower.startsWith('insert into ')) {
+      const table = lower.slice('insert into '.length).split(' ')[0];
+      const rows = tables[table];
+      if (rows) {
+        const colMatch = lower.match(/^insert into [a-z_]+ \(([^)]+)\) values/i);
+        const cols = colMatch ? colMatch[1].split(',').map(s => s.trim()) : [];
+        const values = {};
+        cols.forEach((col, index) => { values[col] = params[index]; });
+        normalizeRow(values);
+        const keyColumns = pkMap[table];
+        const keyValues = {};
+        keyColumns.forEach(col => { keyValues[col] = values[col]; });
+        if (findExisting(rows, keyColumns, keyValues)) throw Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' });
+        assertSyncUniqueness(table, values, rows);
+        rows.push(values);
+        return [{ affectedRows: 1, insertId: values[keyColumns[0]] }, []];
+      }
+    }
+
+    // Generic DELETE by PK(s)
+    const delTwo = lower.match(/^delete from ([a-z_]+) where ([a-z_]+) = \? and ([a-z_]+) = \?$/);
+    if (delTwo && tables[delTwo[1]]) {
+      return [this.deleteRows(tables[delTwo[1]], row => row[delTwo[2]] === params[0] && row[delTwo[3]] === params[1]), []];
+    }
+    const delOne = lower.match(/^delete from ([a-z_]+) where ([a-z_]+) = \?$/);
+    if (delOne && tables[delOne[1]]) {
+      return [this.deleteRows(tables[delOne[1]], row => row[delOne[2]] === params[0]), []];
+    }
+
+    // Generic UPDATE by PK with column = ? assignments
+    const upd = lower.match(/^update ([a-z_]+) set ([\s\S]+) where ([a-z_]+) = \?$/);
+    if (upd && tables[upd[1]]) {
+      const rows = tables[upd[1]];
+      const setPart = normalized.slice(normalized.toLowerCase().indexOf(' set ') + 5, normalized.toLowerCase().lastIndexOf(' where '));
+      const assignments = parseAssignments(setPart);
+      const targetValue = params[params.length - 1];
+      const candidates = clone(rows);
+      let valueIndex = 0;
+      const result = this.updateRows(candidates, row => row[upd[3]] === targetValue, row => {
+        assignments.forEach(a => {
+          row[a.column] = a.raw === '?' ? params[valueIndex++] : valueFor(a.raw, 0);
+        });
+        normalizeRow(row);
+      });
+      rows.splice(0, rows.length, ...candidates);
+      return [result, []];
+    }
+
+    return null;
   }
 
   upsertAppUsage(data, updateName = true) {

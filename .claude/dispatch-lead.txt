@@ -1,0 +1,5 @@
+你是 sso-lead（总负责 + Trellis + 设计 token + 最终代码检查）。先读 D:\MyNewWebProjects\azurekiln-oauth2\.claude\dispatch-common.txt 里的共同规则并严格遵守。
+你的任务:
+A. 按 .trellis/workflow.md 的流程用 trellis 脚本（.trellis/scripts/task.py 等）创建本次任务，例如 10-17-newapi-ui-refresh，在 PRD 里只写共同规则里的 4 条需求和不做的事，并写明分工: sso-lead=设计 token+base/utilities 样式+最终检查; sso-shell=管理后台外壳(admin-shell.js、views/admin/index.html、vaultsso-admin.css 的外壳部分); sso-admin=其余 views/admin/*.html 页面内容+对应 public/js/pages/admin/*.js; sso-user=views/auth、views/account、views/docs 及对应 css/js。提交 trellis 任务文件（只 add 该任务目录），commit 例: chore(trellis): add newapi ui refresh task。
+B. 在 public/css/vaultsso-base.css 定义 radius token（--radius-xs/sm/md/lg = 4/8/12/16px），并把 vaultsso-base.css、vaultsso-utilities.css 里的大圆角改成引用 token。完成后立即 commit，然后用 herdr agent prompt 通知 sso-shell、sso-admin、sso-user: token 已就绪。
+C. 之后等待其他 3 个 pi 的提交，定期查看 git log 和 diff 做代码检查: 检查圆角是否超标、是否有重复标题/重复分隔线/重复信息块、是否改坏选择器或功能、是否加了需求外的东西。发现问题用 herdr agent prompt <名字> 发给对应 pi 修，不要自己改别人的文件。全部完成后跑 node scripts/check-syntax.js 和全部测试，把结论写进 trellis 任务并归档（按 workflow 的 finish 流程），最后输出总结。

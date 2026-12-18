@@ -1,0 +1,13 @@
+【共同规则，4 个 pi 都要遵守】
+项目: D:\MyNewWebProjects\azurekiln-oauth2 (VaultSSO)。目标: UI 参照 new-api (https://github.com/QuantumNous/new-api) 的布局和交互改进，色调保持本系统现有配色不变。成功参考案例: D:\My2KProjects\codebuddy2api-ui_template（只读参考，绝对不要修改它）。
+需求只有以下几条，不要加任何需求之外的东西:
+1) 圆角统一缩小: 按 new-api 0.5 档 / MD3 标准圆角。统一 token: --radius-xs:4px; --radius-sm:8px; --radius-md:12px; --radius-lg:16px。大面板/卡片最多 16px，按钮/输入框 8px，chip/tag 4~8px，圆形头像和 pill 除外，其余不允许再出现 20px 以上的大圆角。
+2) 不要改崩原有任何界面和功能: JS 用到的 id/class/data-* 选择器、表单、接口调用、i18n key 都要保持可用。
+3) 不要出现重复元素: 页面标题只出现一次（不要侧边栏/顶栏/卡片三处重复同一标题），不要多余的上下分隔线，不要重复的信息块。
+4) 布局参考 new-api: 左侧侧边栏 + 顶栏；头像/账号/退出挪到右上角（下拉菜单）；侧边栏展开收起要有平滑过渡动画（参考 new-api）；侧边栏里不要放「管理员」身份卡片，侧边栏底部不要放管理员会话；主体内容底部不要放「AzureKiln · 管理控制台」这类页脚。
+禁止: 不要做令牌多 key 页、存储管理等（那是另一个项目的问题，不属于本次需求）。
+Git 规则: 工作区里已有用户未提交的改动（profile/mfa/authenticators/i18n.js/check-syntax.js/tests 等），不许 revert，不许 git checkout/reset/stash/clean，不许 git add . 或 git add -A；只 git add 你自己改的具体文件。尽量不要编辑这些已有未提交改动的文件，确实必须改时先停下来说明原因并等待指示。
+每完成一个小改动立即 git commit，使用 Conventional Commits，例如 style(ui): reduce border radius to md3 scale / feat(ui): move account menu to top-right header / fix(ui): remove duplicate page titles。
+4 个 pi 在同一个工作树里同时干活: 只改自己负责的文件；需要别人负责的文件改动，在 trellis 任务目录里写备注并在输出里说明；遇到 .git/index.lock 稍等几秒重试，不要删锁。
+开工前先读 AGENTS.md、.trellis/workflow.md、.trellis/spec/frontend/ 下的规范。每次提交前运行 node scripts/check-syntax.js 以及 package.json 里相关的测试，失败要修好再提交。
+本仓库协调者会每分钟检查你们的进度和 git log，如有偏离会发消息纠正。

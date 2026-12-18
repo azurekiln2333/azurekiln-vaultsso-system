@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const { PROJECT_ROOT, loadProjectEnvironment, resolveProjectPath } = require('../config/environment');
 const { readRuntimeConfig, validateDatabaseEnvironment } = require('../config/runtime');
+const { readSyncConfig } = require('../services/sync/config');
 const { loadSigningKeys } = require('../services/signing');
 const { readModerationConfig, isModerationSdkAvailable } = require('../services/moderation');
 
@@ -8,11 +9,21 @@ function checkConfiguration({ env = process.env, projectRoot = PROJECT_ROOT } = 
   const loaded = loadProjectEnvironment({ env, projectRoot });
   const errors = [];
   let moderationConfigured = false;
+  let syncSummary = { enabled: false, nodeId: '', peerCount: 0, privateHttpAllowed: false, errors: [] };
   try { moderationConfigured = readModerationConfig(env).configured; } catch (error) { errors.push(error.message); }
   try {
     const runtime = readRuntimeConfig(env);
     if (runtime.nodeEnv === 'test') errors.push('NODE_ENV=test is reserved for the isolated test runner');
   } catch (error) { errors.push(error.message); }
+  // Diagnose sync configuration explicitly even when JWT/runtime checks already failed.
+  try {
+    const production = String(env.NODE_ENV || 'production').trim().toLowerCase() === 'production';
+    const sync = readSyncConfig(env, { production, jwtSecret: String(env.JWT_SECRET || '') });
+    syncSummary = { enabled: sync.enabled, nodeId: sync.nodeId, peerCount: sync.peers.length, privateHttpAllowed: Boolean(sync.allowPrivateHttp), errors: [] };
+  } catch (error) {
+    syncSummary.errors.push(error.message);
+    errors.push(error.message);
+  }
   try {
     const signingEnv = { ...env };
     for (const key of ['OIDC_SIGNING_KEY_FILE', 'OIDC_PREVIOUS_JWKS_FILE']) {
@@ -39,6 +50,7 @@ function checkConfiguration({ env = process.env, projectRoot = PROJECT_ROOT } = 
     jwtSecretBytes: Buffer.byteLength(String(env.JWT_SECRET || '')),
     moderationConfigured,
     moderationSdkAvailable: isModerationSdkAvailable(),
+    sync: syncSummary,
     errors
   };
 }
@@ -48,6 +60,9 @@ function formatReport(report) {
     `.env: ${report.envFile} (${report.envFileStatus})`,
     `JWT_SECRET source: ${report.jwtSecretSource}; length: ${report.jwtSecretBytes} bytes; value hidden`,
     `Moderation: ${report.moderationConfigured ? 'configured' : 'not configured'}; SDK ${report.moderationSdkAvailable ? 'installed' : 'not installed'}. Nickname/description changes require a configured SDK and approval. No remote moderation request was made.`,
+    ...(report.sync?.enabled
+      ? [`Multi-node sync: enabled; nodeId: ${report.sync.nodeId || 'missing'}; peers: ${report.sync.peerCount}; private-http: ${report.sync.privateHttpAllowed ? 'allowed for private IPs' : 'disabled'}; SYNC_SHARED_SECRET hidden`]
+      : [`Multi-node sync: disabled${report.sync?.errors?.length ? ` (${report.sync.errors.length} error${report.sync.errors.length === 1 ? '' : 's'})` : ''}`]),
     ...(report.jwtSecretSource === 'environment'
       ? ['The service/process environment takes priority over .env, including an empty JWT_SECRET. Update the panel/PM2/systemd setting if it is stale.'] : []),
     ...report.errors.map(message => `ERROR: ${message}`),

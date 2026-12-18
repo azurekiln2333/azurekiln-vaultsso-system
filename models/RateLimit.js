@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const capture = require('../services/sync/capture');
 
 class RateLimitModel {
   constructor(pool) { this.pool = pool; }
@@ -26,10 +27,16 @@ class RateLimitModel {
     const [rows] = await this.pool.execute('SELECT hits, expires_at FROM rate_limits WHERE rate_key = ?', [id]);
     const row = rows[0];
     if (!row) throw new Error('Rate limit state unavailable');
+    if (capture.isCaptureActive()) await capture.emitUpsert(this.pool, 'rate_limits', row);
     return { allowed: Number(row.hits) <= limit, remaining: Math.max(0, limit - Number(row.hits)), retryAfter: Math.max(1, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 1000)) };
   }
 
-  async clear(key) { await this.pool.execute('DELETE FROM rate_limits WHERE rate_key = ?', [this.key(key)]); }
+  async clear(key) {
+    const [result] = await this.pool.execute('DELETE FROM rate_limits WHERE rate_key = ?', [this.key(key)]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'rate_limits', this.key(key));
+    }
+  }
   async deleteExpired() { await this.pool.execute('DELETE FROM rate_limits WHERE expires_at < ?', [new Date()]); }
 }
 

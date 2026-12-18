@@ -2,6 +2,8 @@ function normalize(value) {
   return String(value ?? '').trim();
 }
 
+const capture = require('../services/sync/capture');
+
 function parseList(value) {
   if (Array.isArray(value)) return value.map(normalize).filter(Boolean);
   return normalize(value).split(/\s+/).filter(Boolean);
@@ -84,11 +86,17 @@ class OidcProviderModel {
         userinfo_secondary_id_path = VALUES(userinfo_secondary_id_path), userinfo_username_path = VALUES(userinfo_username_path),
         userinfo_method = VALUES(userinfo_method), userinfo_token_in = VALUES(userinfo_token_in),
         frontend_callback_path = VALUES(frontend_callback_path), huawei_union_scope = VALUES(huawei_union_scope)`, values);
-    return this.findByKey(provider.providerKey);
+    const row = await this.findByKey(provider.providerKey);
+    if (row && capture.isCaptureActive()) await capture.emitUpsert(this.pool, 'oidc_providers', row);
+    return row;
   }
 
   async delete(providerKey) {
-    await this.pool.execute('DELETE FROM oidc_providers WHERE provider_key = ?', [normalize(providerKey).toLowerCase()]);
+    const key = normalize(providerKey).toLowerCase();
+    const [result] = await this.pool.execute('DELETE FROM oidc_providers WHERE provider_key = ?', [key]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'oidc_providers', key);
+    }
   }
 
   serialize(row) { return serialize(row); }

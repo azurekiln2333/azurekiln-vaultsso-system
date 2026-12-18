@@ -1,3 +1,5 @@
+const capture = require('../services/sync/capture');
+
 class UserAppUsageModel {
   constructor(pool) {
     this.pool = pool;
@@ -12,6 +14,13 @@ class UserAppUsageModel {
          last_used_at = GREATEST(last_used_at, VALUES(last_used_at))`,
       [userId, client.id, client.name, usedAt, usedAt]
     );
+    if (capture.isCaptureActive()) {
+      const [rows] = await this.pool.execute(
+        'SELECT * FROM user_app_usage WHERE user_id = ? AND client_id = ?',
+        [userId, client.id]
+      );
+      if (rows[0]) await capture.emitUpsert(this.pool, 'user_app_usage', rows[0]);
+    }
   }
 
   async findByUserId(userId) {

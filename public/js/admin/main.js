@@ -7,6 +7,7 @@ import AppsPage from './pages/apps.js';
 import TokensPage from './pages/tokens.js';
 import SecurityPage, { SECURITY_TABS } from './pages/security.js';
 import SmtpPage from './pages/smtp.js';
+import SyncPage from './pages/sync.js';
 
 const { createApp } = window.Vue;
 
@@ -23,7 +24,8 @@ const NAV_GROUPS = [
     { id: 'smtp', path: '/admin/smtp', icon: 'outgoing_mail', key: 'admin.nav.smtp' }
   ] },
   { key: 'admin.nav.section_operations', items: [
-    { id: 'tokens', path: '/admin/tokens', icon: 'vpn_key', key: 'admin.nav.tokens' }
+    { id: 'tokens', path: '/admin/tokens', icon: 'vpn_key', key: 'admin.nav.tokens' },
+    { id: 'sync', path: '/admin/sync', icon: 'sync', key: 'admin.nav.sync' }
   ] }
 ];
 
@@ -34,7 +36,8 @@ const PAGES = {
   apps: AppsPage,
   tokens: TokensPage,
   security: SecurityPage,
-  smtp: SmtpPage
+  smtp: SmtpPage,
+  sync: SyncPage
 };
 
 const LEGACY_SECURITY_ANCHORS = {
@@ -62,6 +65,7 @@ function legacyTarget(location) {
     }
     case '/apps.html': return '/admin/apps';
     case '/tokens.html': return '/admin/tokens';
+    case '/sync.html': return '/admin/sync';
     case '/smtp.html': return '/admin/smtp';
     case '/account-bindings.html': return '/admin/bindings';
     case '/security.html': {

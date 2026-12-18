@@ -1,0 +1,8 @@
+你是 sso-user（用户侧页面: 登录/MFA/错误页/个人中心/文档）。先读 D:\MyNewWebProjects\azurekiln-oauth2\.claude\dispatch-common.txt 里的共同规则并严格遵守。
+你负责的文件: views/auth/login.html、views/auth/error.html、views/docs/api.html、public/css/vaultsso-authorize.css、public/css/vaultsso-docs.css、public/js/pages/auth/login.js、public/js/pages/auth/error.js。
+特别注意: views/account/profile.html、views/auth/mfa.html、public/css/vaultsso-profile.css、public/css/vaultsso-mfa.css、public/js/pages/account/*.js、public/js/pages/auth/mfa.js 目前有用户未提交的改动，先不要编辑。先用 git diff --stat 看清楚，等你自己负责的文件全部完成后，把这几个文件需要改的内容（只限圆角 token 和重复标题/分隔线）整理成清单发给 sso-lead（herdr agent prompt sso-lead ...），由协调者决定后再动。
+任务: 参照 new-api 的登录页/个人设置页风格，色调保持原样:
+1) 圆角改为 --radius-* token（卡片最多 16px，按钮输入框 8px）。
+2) 删除重复标题、重复说明、多余分隔线。
+3) 登录、OIDC/第三方登录按钮、错误页、文档页所有功能不变，不改表单字段、JS 选择器、接口。
+每个小步骤完成立即 commit。完成后用 herdr agent prompt sso-lead 通知。

@@ -4,6 +4,7 @@ const SessionModel = require('../models/Session');
 const TokenModel = require('../models/Token');
 const { toE164 } = require('./phone');
 const { AccountMergeError } = require('./account-merge');
+const capture = require('./sync/capture');
 
 function text(value) { return String(value || '').trim(); }
 
@@ -56,6 +57,7 @@ async function mergeOidcAccount({ pool, targetUserId, sourceUserId, provenIdenti
 
     await connection.beginTransaction();
     transaction = true;
+    return await capture.runDeferredNotify(async () => {
     const [accounts] = await connection.execute('SELECT * FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE', [targetUserId, sourceUserId]);
     const target = accounts.find(row => row.id === targetUserId);
     const source = accounts.find(row => row.id === sourceUserId);
@@ -80,6 +82,9 @@ async function mergeOidcAccount({ pool, targetUserId, sourceUserId, provenIdenti
 
     const [moved] = await connection.execute('UPDATE user_identities SET user_id = ? WHERE id = ?', [targetUserId, identities[0].id]);
     if (moved.affectedRows !== 1) throw new AccountMergeError('Identity transfer failed');
+    const movedIdentity = capture.isCaptureActive()
+      ? await new ExternalIdentityModel(connection).findById(identities[0].id)
+      : null;
     const [usage] = await connection.execute('SELECT * FROM user_app_usage WHERE user_id = ? ORDER BY last_used_at DESC, client_id ASC FOR UPDATE', [sourceUserId]);
     for (const row of usage) {
       await connection.execute(
@@ -91,14 +96,31 @@ async function mergeOidcAccount({ pool, targetUserId, sourceUserId, provenIdenti
         [targetUserId, row.client_id, row.client_name, row.first_used_at, row.last_used_at]
       );
     }
+    const mergedUsageRows = [];
+    if (capture.isCaptureActive() && usage.length) {
+      const [appUsage] = await connection.execute('SELECT * FROM user_app_usage WHERE user_id = ? ORDER BY last_used_at DESC, client_id ASC FOR UPDATE', [targetUserId]);
+      for (const item of appUsage) {
+        if (usage.some(row => row.client_id === item.client_id)) mergedUsageRows.push(item);
+      }
+    }
     await new SessionModel(connection).revokeAllForUser(targetUserId, keepSessionId || null);
     await new TokenModel(connection).revokeByUser(targetUserId);
     await connection.execute('DELETE FROM email_verification_codes WHERE user_id = ?', [targetUserId]);
     const [deleted] = await connection.execute('DELETE FROM users WHERE id = ?', [sourceUserId]);
     if (deleted.affectedRows !== 1) throw new AccountMergeError('Source account deletion failed');
+    if (capture.isCaptureActive()) {
+      const events = [];
+      if (movedIdentity) events.push({ entity_type: 'user_identities', entity_key: movedIdentity.id, op: 'upsert', payload: movedIdentity });
+      for (const row of mergedUsageRows) events.push({ entity_type: 'user_app_usage', entity_key: `${row.user_id}::${row.client_id}`, op: 'upsert', payload: row });
+      events.push({ entity_type: 'email_verification_codes', entity_key: `user_id:${targetUserId}`, op: 'delete_where', payload: { column: 'user_id', value: targetUserId } });
+      events.push({ entity_type: 'users', entity_key: sourceUserId, op: 'delete', payload: { key: sourceUserId } });
+      await capture.emitBatch(connection, events, { deferredNotify: true });
+    }
     await connection.commit();
     transaction = false;
+    capture.notifyCommitted();
     return { userId: targetUserId, movedIdentityIds: [identities[0].id] };
+    });
   } catch (error) {
     if (transaction) await connection.rollback();
     throw error;

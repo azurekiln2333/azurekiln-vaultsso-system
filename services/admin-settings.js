@@ -70,6 +70,59 @@ function createStore(rootSecret, file = settingsFile()) {
         securityToken: cipher.encrypt(normalized.securityToken)
       };
     }
+    writeAtomic(saved);
+  }
+
+  // 多节点同步只传输已加密文档（enc:v1:），因此保存路径必须跳过重新加密。
+  function saveRawEncrypted(document) {
+    if (!document || typeof document !== 'object' || Array.isArray(document)) {
+      throw new Error('Invalid encrypted admin settings document');
+    }
+    if (document.version !== 1) throw new Error('Unsupported admin settings file');
+    // 逐段校验密文形状，避免明文密钥被写入磁盘或参与同步。
+    const saved = { version: 1 };
+    if (document.smtp) {
+      const { host, port, user, from, password } = document.smtp;
+      assertEncrypted(password);
+      saved.smtp = { host, port, user, from, password };
+    }
+    if (document.turnstile) {
+      const { siteKey, secretKey } = document.turnstile;
+      assertEncrypted(secretKey);
+      saved.turnstile = { siteKey, secretKey };
+    }
+    if (document.phoneAuth) {
+      const section = document.phoneAuth;
+      if (typeof section !== 'object' || Array.isArray(section)) throw new Error('Invalid phone auth settings file');
+      assertEncrypted(typeof section.accessKeySecret === 'string' ? section.accessKeySecret : '');
+      assertEncrypted(typeof section.securityToken === 'string' ? section.securityToken : '');
+      saved.phoneAuth = { ...section };
+    }
+    writeAtomic(saved);
+    return saved;
+  }
+
+  // 返回值保持 `{ version: 1, ... }` 的磁盘结构，便于原样同步给其他节点。
+  function loadRawEncrypted() {
+    let raw;
+    try { raw = fs.readFileSync(file, 'utf8'); }
+    catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+    const saved = JSON.parse(raw);
+    if (!saved || saved.version !== 1 || typeof saved !== 'object') throw new Error('Unsupported admin settings file');
+    return saved;
+  }
+
+  function assertEncrypted(value) {
+    if (value === '') return;
+    if (typeof value !== 'string' || !value.startsWith('enc:v1:')) {
+      throw new Error('Invalid encrypted admin setting');
+    }
+  }
+
+  function writeAtomic(saved) {
     const directory = path.dirname(file);
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     const temporary = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
@@ -86,7 +139,8 @@ function createStore(rootSecret, file = settingsFile()) {
       if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
     }
   }
-  return { load, save };
+
+  return { load, save, loadRawEncrypted, saveRawEncrypted, file };
 }
 
 module.exports = { createStore, settingsFile };

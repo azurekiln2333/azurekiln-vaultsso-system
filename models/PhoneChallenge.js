@@ -25,6 +25,7 @@
 const crypto = require('node:crypto');
 const { withActiveAccount } = require('../services/account-write');
 const phoneNumbers = require('../services/phone');
+const capture = require('../services/sync/capture');
 
 const PURPOSES = Object.freeze({
   SMS_LOGIN: 'phone_sms_login',
@@ -153,6 +154,9 @@ class PhoneChallengeModel {
         [id, email, userId || null, namespace, codeHash, expiry, JSON.stringify(payload)]
       );
       const row = await new PhoneChallengeModel(database).findById(id);
+      if (row && capture.isCaptureActive()) {
+        await capture.emitUpsert(database, 'email_verification_codes', row, { deferredNotify: true });
+      }
       return row ? { ...row, binding } : { ...payload, id, binding, code_hash: codeHash, expires_at: expiry };
     });
   }
@@ -184,6 +188,11 @@ class PhoneChallengeModel {
     return this.decorate(rows[0] || null);
   }
 
+  async rawRowById(id) {
+    const [rows] = await this.pool.execute('SELECT * FROM email_verification_codes WHERE id = ?', [String(id || '')]);
+    return rows[0] || null;
+  }
+
   // 与邮箱验证码同语义：仅未消费且未过期时命中最新一条。
   async findLatestActive(phone, purpose, now = new Date()) {
     const namespace = normalizePurpose(purpose);
@@ -203,6 +212,10 @@ class PhoneChallengeModel {
       'UPDATE email_verification_codes SET attempts = attempts + 1 WHERE id = ? AND purpose LIKE ? AND consumed_at IS NULL AND attempts < ? AND expires_at > ?',
       [String(id || ''), 'phone_%', maxAttempts, new Date()]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.rawRowById(id);
+      if (row) await capture.emitUpsert(this.pool, 'email_verification_codes', row);
+    }
     return result.affectedRows === 1;
   }
 
@@ -212,16 +225,35 @@ class PhoneChallengeModel {
       'UPDATE email_verification_codes SET consumed_at = ? WHERE id = ? AND purpose LIKE ? AND consumed_at IS NULL AND expires_at > ?',
       [new Date(), String(id || ''), 'phone_%', new Date()]
     );
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      const row = await this.rawRowById(id);
+      if (row) await capture.emitUpsert(this.pool, 'email_verification_codes', row);
+    }
     return result.affectedRows === 1;
   }
 
   async invalidate(phone, purpose) {
     const namespace = normalizePurpose(purpose);
     if (!namespace) return 0;
+    const active = capture.isCaptureActive();
+    const key = PhoneChallengeModel.key(phone, namespace);
+    let rows = [];
+    if (active) {
+      [rows] = await this.pool.execute(
+        'SELECT * FROM email_verification_codes WHERE email = ? AND purpose = ? AND consumed_at IS NULL',
+        [key, namespace]
+      );
+    }
+    const consumedAt = new Date();
     const [result] = await this.pool.execute(
       'UPDATE email_verification_codes SET consumed_at = ? WHERE email = ? AND purpose = ? AND consumed_at IS NULL',
-      [new Date(), PhoneChallengeModel.key(phone, namespace), namespace]
+      [consumedAt, key, namespace]
     );
+    if (active && rows.length) {
+      for (const row of rows) {
+        await capture.emitUpsert(this.pool, 'email_verification_codes', { ...row, consumed_at: consumedAt });
+      }
+    }
     return result.affectedRows || 0;
   }
 
@@ -230,10 +262,25 @@ class PhoneChallengeModel {
     const namespace = normalizePurpose(purpose);
     const seed = normalizeRef(ref);
     if (!namespace || !seed) return 0;
+    const active = capture.isCaptureActive();
+    const key = PhoneChallengeModel.opaqueKey(seed, namespace);
+    let rows = [];
+    if (active) {
+      [rows] = await this.pool.execute(
+        'SELECT * FROM email_verification_codes WHERE email = ? AND purpose = ? AND consumed_at IS NULL',
+        [key, namespace]
+      );
+    }
+    const consumedAt = new Date();
     const [result] = await this.pool.execute(
       'UPDATE email_verification_codes SET consumed_at = ? WHERE email = ? AND purpose = ? AND consumed_at IS NULL',
-      [new Date(), PhoneChallengeModel.opaqueKey(seed, namespace), namespace]
+      [consumedAt, key, namespace]
     );
+    if (active && rows.length) {
+      for (const row of rows) {
+        await capture.emitUpsert(this.pool, 'email_verification_codes', { ...row, consumed_at: consumedAt });
+      }
+    }
     return result.affectedRows || 0;
   }
 

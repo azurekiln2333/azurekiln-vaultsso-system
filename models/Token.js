@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { withActiveAccount } = require('../services/account-write');
+const capture = require('../services/sync/capture');
 
 class TokenModel {
   constructor(pool) {
@@ -23,7 +24,11 @@ class TokenModel {
         [id, this.hashToken(data.token), data.userId, data.clientId, JSON.stringify(data.scopes), data.expiresAt]
       );
 
-      return new TokenModel(database).findAccessTokenById(id);
+      const created = await new TokenModel(database).findAccessTokenById(id);
+      if (created && capture.isCaptureActive()) {
+        await capture.emitUpsert(database, 'access_tokens', created, { deferredNotify: true });
+      }
+      return created;
     });
   }
 
@@ -83,12 +88,16 @@ class TokenModel {
   }
 
   async deleteAccessToken(id) {
-    await this.pool.execute('DELETE FROM access_tokens WHERE id = ?', [id]);
+    const [result] = await this.pool.execute('DELETE FROM access_tokens WHERE id = ?', [id]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'access_tokens', id);
+    }
     return true;
   }
 
   async deleteAccessTokensByUser(userId) {
     await this.pool.execute('DELETE FROM access_tokens WHERE user_id = ?', [userId]);
+    if (capture.isCaptureActive()) await capture.emitDeleteWhere(this.pool, 'access_tokens', { column: 'user_id', value: userId });
     return true;
   }
 
@@ -102,7 +111,11 @@ class TokenModel {
         [id, this.hashToken(data.token), data.userId, data.clientId, JSON.stringify(data.scopes || []), data.expiresAt]
       );
 
-      return new TokenModel(database).findRefreshTokenById(id);
+      const created = await new TokenModel(database).findRefreshTokenById(id);
+      if (created && capture.isCaptureActive()) {
+        await capture.emitUpsert(database, 'refresh_tokens', created, { deferredNotify: true });
+      }
+      return created;
     });
   }
 
@@ -135,12 +148,18 @@ class TokenModel {
   }
 
   async deleteRefreshToken(id) {
-    await this.pool.execute('DELETE FROM refresh_tokens WHERE id = ?', [id]);
+    const [result] = await this.pool.execute('DELETE FROM refresh_tokens WHERE id = ?', [id]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'refresh_tokens', id);
+    }
     return true;
   }
 
   async consumeRefreshToken(id) {
     const [result] = await this.pool.execute('DELETE FROM refresh_tokens WHERE id = ? AND expires_at > ?', [id, new Date()]);
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'refresh_tokens', id);
+    }
     return result.affectedRows === 1;
   }
 
@@ -164,7 +183,11 @@ class TokenModel {
         ]
       );
 
-      return new TokenModel(database).findAuthCode(code);
+      const created = await new TokenModel(database).findAuthCode(code);
+      if (created && capture.isCaptureActive()) {
+        await capture.emitUpsert(database, 'auth_codes', created, { deferredNotify: true });
+      }
+      return created;
     });
   }
 
@@ -183,18 +206,27 @@ class TokenModel {
   }
 
   async deleteAuthCode(code) {
-    await this.pool.execute('DELETE FROM auth_codes WHERE code = ?', [code]);
+    const [result] = await this.pool.execute('DELETE FROM auth_codes WHERE code = ?', [code]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'auth_codes', code);
+    }
     return true;
   }
 
   async consumeAuthCode(code) {
     const [result] = await this.pool.execute('DELETE FROM auth_codes WHERE code = ? AND expires_at > ?', [code, new Date()]);
+    if (result.affectedRows === 1 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'auth_codes', code);
+    }
     return result.affectedRows === 1;
   }
 
   async revokeByUser(userId) {
     for (const table of ['access_tokens', 'refresh_tokens', 'auth_codes']) {
       await this.pool.execute(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
+      if (capture.isCaptureActive()) {
+        await capture.emitDeleteWhere(this.pool, table, { column: 'user_id', value: userId });
+      }
     }
   }
 
@@ -202,6 +234,9 @@ class TokenModel {
     const tables = preserveAuthCodes ? ['access_tokens', 'refresh_tokens'] : ['access_tokens', 'refresh_tokens', 'auth_codes'];
     for (const table of tables) {
       await this.pool.execute(`DELETE FROM ${table} WHERE client_id = ?`, [clientId]);
+      if (capture.isCaptureActive()) {
+        await capture.emitDeleteWhere(this.pool, table, { column: 'client_id', value: clientId });
+      }
     }
   }
 

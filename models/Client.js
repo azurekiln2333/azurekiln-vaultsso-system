@@ -1,4 +1,5 @@
 const { hashClientSecret } = require('../services/client-secrets');
+const capture = require('../services/sync/capture');
 
 function deserializeClient(row) {
   return {
@@ -30,7 +31,12 @@ class ClientModel {
       ]
     );
     
-    return this.findById(clientData.id);
+    const created = await this.findById(clientData.id);
+    if (created && capture.isCaptureActive()) {
+      const [rows] = await this.pool.execute('SELECT * FROM clients WHERE id = ?', [clientData.id]);
+      if (rows[0]) await capture.emitUpsert(this.pool, 'clients', rows[0]);
+    }
+    return created;
   }
 
   async findById(id) {
@@ -92,12 +98,20 @@ class ClientModel {
       `UPDATE clients SET ${fields.join(', ')} WHERE id = ?`,
       values
     );
-    
-    return this.findById(id);
+
+    const updated = await this.findById(id);
+    if (updated && capture.isCaptureActive()) {
+      const [rows] = await this.pool.execute('SELECT * FROM clients WHERE id = ?', [id]);
+      if (rows[0]) await capture.emitUpsert(this.pool, 'clients', rows[0]);
+    }
+    return updated;
   }
 
   async delete(id) {
-    await this.pool.execute('DELETE FROM clients WHERE id = ?', [id]);
+    const [result] = await this.pool.execute('DELETE FROM clients WHERE id = ?', [id]);
+    if (result && Number(result.affectedRows) > 0 && capture.isCaptureActive()) {
+      await capture.emitDelete(this.pool, 'clients', id);
+    }
     return true;
   }
 
