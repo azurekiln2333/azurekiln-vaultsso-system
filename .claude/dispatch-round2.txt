@@ -1,0 +1,11 @@
+【第二轮任务，4 个 pi 通用】先重新读 D:\MyNewWebProjects\azurekiln-oauth2\.claude\dispatch-common.txt 的规则，仍然全部有效，只有下面两处更新。
+更新 1: 用户已授权。之前「冻结」的 10 个文件（views/account/profile.html、views/auth/mfa.html、public/css/vaultsso-profile.css、public/css/vaultsso-mfa.css、public/js/pages/account/profile.js、public/js/pages/account/authenticators.js、public/js/pages/auth/mfa.js、public/js/shared/i18n.js、scripts/check-syntax.js、tests/browser-smoke.cjs、tests/password-mfa-browser.cjs）是用户自己的改动，现在要先由 sso-lead 按功能拆成规范 commit 提交掉。在 sso-lead 通知「已提交完」之前，其他三个 pi 不许碰这些文件。提交完之后这些文件也归 sso-user 负责。
+更新 2: 目标升级为「全部 UI 都照着 new-api 改掉」，不再只是圆角和去重复。参照 new-api 的整体视觉和交互: 卡片、表格、筛选栏、按钮层级、表单分组、弹窗、空状态、标签 badge、间距节奏、设置页布局。色调保持本系统原来的配色，圆角只用 --radius-* token。
+仍然禁止: 加需求外的功能（多 key 令牌页、存储管理等）、改接口/表单字段/JS 选择器/i18n key、重复标题和重复信息块、侧边栏管理员卡片和会话、页脚。不要改崩任何现有页面。
+
+分工:
+- sso-lead: 1) 先做提交。用 git status 和 git diff 看清这 10 个文件，按功能拆成多个规范 commit（例如 feat(account): ...、feat(auth): ...、test: ...、chore: ...），每次只 git add 具体文件，提交前跑 node scripts/check-syntax.js 和相关测试，失败先修。拿不准怎么拆就按文件分组提交，别删任何一行用户代码。vaultsso-mfa.css 目前是未跟踪文件，如果 mfa.html 引用了它就一起提交。.agent/.claude/.codex/.cursor/.trellis 的非任务目录等工具目录和 AGENTS.md 不要提交，保持未跟踪。提交完用 herdr agent prompt 通知 sso-user、sso-admin、sso-shell，并附上 commit hash。2) 之后负责 vaultsso-base.css、vaultsso-utilities.css 里公共组件样式（按钮、输入框、badge、卡片、弹窗、表格的 new-api 风格基线），改完立即提交并通知其他人。3) 最后做总检: 对照 new-api 逐页检查、跑全部测试，把结果写进 trellis 任务（新建 10-18-newapi-ui-full 任务，PRD 只写本文件的目标），完成后按 workflow 归档并输出总结。
+- sso-user: 等 sso-lead 通知后，把 profile.html、mfa.html、authenticators、登录页、错误页、文档页整体改成 new-api 个人设置页/登录页风格（分组卡片、清晰的设置项行、按钮层级）。先做不冻结的 login/error/docs，再做 profile/mfa。
+- sso-admin: 立即开始。admin 的 clients/security/smtp/tokens/user-applications/user/users 全部页面改成 new-api 内容区风格: 筛选栏 + 表格 + 分页/空状态、操作按钮层级、badge、弹窗表单分组。只改 views/admin/*.html、public/js/pages/admin/*.js、vaultsso-admin-pages.css；vaultsso-admin.css 是 sso-shell 的。
+- sso-shell: 立即开始。继续把外壳对齐 new-api: 顶栏（面包屑/页面标题唯一一处、搜索或快捷入口如果原来就有、主题/语言切换原有就保留）、侧边栏分组标题、选中态、收起时的 tooltip 和图标居中、移动端抽屉。只改 admin-shell.js、views/admin/index.html、vaultsso-admin.css。
+每个小步骤完成立即 commit。完成后用 herdr agent prompt sso-lead 汇报。不要 reset、amend、stash、revert、git add .。

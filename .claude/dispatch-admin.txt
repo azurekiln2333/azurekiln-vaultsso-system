@@ -1,0 +1,7 @@
+你是 sso-admin（管理后台各页面内容）。先读 D:\MyNewWebProjects\azurekiln-oauth2\.claude\dispatch-common.txt 里的共同规则并严格遵守。
+你负责的文件: views/admin/clients.html、security.html、smtp.html、tokens.html、user-applications.html、user.html、users.html，以及 public/js/pages/admin/*.js。public/css/vaultsso-admin.css 归 sso-shell 所有，等 sso-shell 通知你外壳完成后，你才可以改其中页面内容相关的选择器（卡片、表格、表单、按钮、标签），不要动外壳部分。
+任务: 参照 new-api 的内容区风格（卡片、表格、筛选栏、操作按钮、空状态），色调保持原样:
+1) 页面内的卡片/表格/弹窗/输入框/按钮圆角改为 --radius-* token（面板最多 16px，按钮输入框 8px）。
+2) 删除页面内和外壳重复的标题、重复的说明块、多余的上下分隔线；同一信息只展示一次。
+3) 不要改变任何功能、接口调用、表单字段、JS 选择器；tokens.html 只做样式和布局，不要新增多 key 功能。
+在等 sso-shell 完成期间，先做只涉及你自己文件的部分（html 结构里的重复标题/分隔线、页面内联样式圆角等），并逐页确认现有功能。每个小步骤完成立即 commit。完成后用 herdr agent prompt sso-lead 通知。

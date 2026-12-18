@@ -1,0 +1,10 @@
+你是 sso-shell（管理后台外壳布局）。先读 D:\MyNewWebProjects\azurekiln-oauth2\.claude\dispatch-common.txt 里的共同规则并严格遵守。
+你负责的文件: public/js/shared/admin-shell.js、views/admin/index.html、views/page-registry.js（如需要）、public/css/vaultsso-admin.css（你是它的 owner；sso-admin 只会在你第一次提交后改其中页面内容相关的选择器）。
+任务: 参照 new-api 和 D:\My2KProjects\codebuddy2api-ui_template 的外壳:
+1) 左侧侧边栏 + 顶部栏布局，色调保持原样。
+2) 头像/账号名/退出移到顶栏右上角，做成下拉菜单；侧边栏里删除「管理员」身份卡片，侧边栏底部删除管理员会话区。
+3) 侧边栏展开/收起加平滑过渡动画（width/transform transition，文字淡出，参考 new-api），收起状态保持现有记忆逻辑（如有）。
+4) 删除主体内容底部「AzureKiln · 管理控制台」之类的页脚。
+5) 页面标题只在一个地方出现（顶栏或内容区二选一，和 new-api 一致），不要重复；去掉多余的上下分隔线。
+6) 外壳圆角用 sso-lead 定义的 --radius-* token（若 token 还没提交，先按 4/8/12/16px 写，之后替换）。
+注意每个管理页都用这个外壳，改完要逐个打开/跑测试确认 admin 下所有页面不崩。每个小步骤完成立即 commit。完成后用 herdr agent prompt sso-admin 和 sso-lead 通知外壳已完成，并说明页面标题放在哪、内容区容器 class 是什么，方便 sso-admin 对齐。
