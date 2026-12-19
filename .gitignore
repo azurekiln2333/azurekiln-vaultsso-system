@@ -14,11 +14,12 @@ npm-debug.log*
 Thumbs.db
 *.zip
 
-# Unused agent toolchain scaffolding (keep .agent/.agents/.claude/.codex/.gemini/.pi tracked for Trellis)
+# Unused agent toolchain scaffolding (keep .agent/.agents/.claude/.codex/.pi tracked for Trellis)
 .codebuddy/
 .cursor/
 .devin/
 .dsh/
+.gemini/
 .kilocode/
 .kiro/
 .trae/
