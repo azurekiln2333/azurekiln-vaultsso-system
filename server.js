@@ -2192,7 +2192,13 @@ app.get(['/admin', '/admin/*'], asyncHandler(async (req, res) => {
 }));
 app.get('/i18n.js', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'js', 'shared', 'i18n.js')));
 app.get('/api-docs.html', (req, res) => res.sendFile(pageFile('docs')));
-app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets'), { dotfiles: 'deny', index: false }));
+app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets'), { dotfiles: 'deny', index: false, setHeaders(res, filePath) {
+  // Versioned woff2 files (?v=<sha256> in vaultsso-fonts.css) can be cached immutably;
+  // vaultsso-fonts.css itself revalidates so new font hashes take effect immediately.
+  if (filePath.endsWith('.woff2')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  else if (filePath.endsWith('.css')) res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+  else res.setHeader('Cache-Control', 'public, max-age=86400');
+} }));
 app.use('/css', express.static(path.join(PUBLIC_DIR, 'css'), { dotfiles: 'deny', index: false }));
 app.use('/js', express.static(path.join(PUBLIC_DIR, 'js'), { dotfiles: 'deny', index: false }));
 
