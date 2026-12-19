@@ -115,3 +115,46 @@ Delivered Aliyun H5/App and SMS authentication plus Tianyi WEB/H5 authorization.
 ### Next Steps
 
 - Operator completes provider approval/credentials, installs the approved H5/App SDK configuration, enables channels and performs real provider/SIM validation using docs/PHONE_AUTH.md.
+
+
+## Session 4: Multi-node sync v1.2.0 released and UI polish delivered
+<!-- trellis-session: v=2 fp=8c3c0e9fb5c2e0dd -->
+
+**Date**: 2026-12-19
+**Task**: Multi-node sync v1.2.0 released and UI polish delivered
+**Branch**: `feat/ui-polish`
+
+### Summary
+
+Fixed multi-node sync browser CI race, tracked .trellis/.developer and active agent toolchains (.agent/.agents/.claude/.codex/.gemini/.pi), merged PR #3 and released v1.2.0, then delivered icon font subsetting (3.98 MB -> 61.6 KB), profile admin alignment, security login-protection padding fix, and client scopes tag picker via four parallel Pi workers.
+
+### Main Changes
+
+- Merged PR #3 (3146014) and tagged v1.2.0 to github and cnb with all backend, browser, ZIP and GHCR workflows passing (runs 50410236180, 50411987362, 50412046707).
+- Tracked .trellis/.developer and .agent/.agents/.claude/.codex/.gemini/.pi while keeping dist/, .artifacts/, node_modules/, keys/ and .env ignored.
+- Subsetted Material Symbols Outlined woff2 from 3.98 MB to 61.6 KB with verified GSUB ligatures and immutable /assets font caching.
+- Aligned /profile user center with admin console styling, fixed security login-protection card section padding, and replaced client scopes textarea with a preset dropdown and chip tag picker.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3146014` | Merge pull request #3 from azurekiln2333/feat/multi-node-sync |
+| `e5ec4fe` | fix(admin): wrap login-protection switches in card section |
+| `a0ffc04` | feat(profile): align user center styling with admin console |
+| `58ced64` | feat(admin): replace client scope textarea with tag picker |
+| `43c433f` | chore(admin): bump admin console asset cache-bust versions |
+| `b11c37f` | feat(assets): subset Material Symbols icon font and cache static assets |
+
+### Testing
+
+- [OK] PR #3 (50410236180), main (50411987362), and v1.2.0 (50412046707): backend, all 14 browser suites, deploy ZIP and Docker image publish passed.
+- [OK] feat/ui-polish local checks: check:syntax (149 files), deploy-package + i18n (25/25), 78/78 Chromium ligature glyph check, browser-smoke, account-bindings, multi-authenticator, and icon-font-loading passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Merge PR #4 after CI passes, release v1.2.1, clean merged branches and temp worktrees, and hand off to E:\MyNewProjects\WebProjects\azurekiln-vaultsso.

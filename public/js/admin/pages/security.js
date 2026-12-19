@@ -288,12 +288,14 @@ export default {
 
     function renderLogin() {
       return card('登录保护', [
-        html`<div class="adm-switch-list">
-          ${switchRow('captchaLogin', '登录人机验证', '登录时按需验证，防止脚本批量撞库。', policy.captchaLogin, value => { policy.captchaLogin = value; })}
-          ${switchRow('captchaRegister', '注册人机验证', '注册时需完成人机验证，防止批量注册垃圾账户。', policy.captchaRegister, value => { policy.captchaRegister = value; })}
-          ${switchRow('loginEmailCode', '登录邮箱验证码（二次验证）', '密码正确后再向绑定邮箱发送 6 位验证码，验证通过才能登录。', policy.loginEmailCode, value => { policy.loginEmailCode = value; })}
-          ${switchRow('totpAllowed', '允许绑定验证器（Authenticator）', '关闭后禁止新的绑定，已经启用的账号仍需完成两步验证。', policy.totpAllowed, value => { policy.totpAllowed = value; })}
-          ${switchRow('anomalyDetection', '登录行为异常分析', '10 分钟窗口内分析：多个 IP 登录失败、短时间内连续失败、多 IP 并发成功。判定异常后向用户发警告邮件，并要求该用户下次登录输入图形验证码（成功登录后自动解除）。', policy.anomalyDetection, value => { policy.anomalyDetection = value; })}
+        html`<div class="adm-card-section">
+          <div class="adm-switch-list">
+            ${switchRow('captchaLogin', '登录人机验证', '登录时按需验证，防止脚本批量撞库。', policy.captchaLogin, value => { policy.captchaLogin = value; })}
+            ${switchRow('captchaRegister', '注册人机验证', '注册时需完成人机验证，防止批量注册垃圾账户。', policy.captchaRegister, value => { policy.captchaRegister = value; })}
+            ${switchRow('loginEmailCode', '登录邮箱验证码（二次验证）', '密码正确后再向绑定邮箱发送 6 位验证码，验证通过才能登录。', policy.loginEmailCode, value => { policy.loginEmailCode = value; })}
+            ${switchRow('totpAllowed', '允许绑定验证器（Authenticator）', '关闭后禁止新的绑定，已经启用的账号仍需完成两步验证。', policy.totpAllowed, value => { policy.totpAllowed = value; })}
+            ${switchRow('anomalyDetection', '登录行为异常分析', '10 分钟窗口内分析：多个 IP 登录失败、短时间内连续失败、多 IP 并发成功。判定异常后向用户发警告邮件，并要求该用户下次登录输入图形验证码（成功登录后自动解除）。', policy.anomalyDetection, value => { policy.anomalyDetection = value; })}
+          </div>
         </div>`,
         policyFoot()
       ]);
