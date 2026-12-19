@@ -14,6 +14,23 @@ function searchText(client) {
   return [client.id, client.name, ...(client.redirectUris || []), ...(client.scopes || [])].join(' ').toLowerCase();
 }
 
+// Scope picker: presets carry their own description key; the server accepts at most 50 scopes.
+const SCOPE_LIMIT = 50;
+const DEFAULT_SCOPES = ['openid', 'profile', 'email'];
+const SCOPE_PRESETS = [
+  { value: 'openid', descriptionKey: 'apps.editor.scope.desc.openid' },
+  { value: 'profile', descriptionKey: 'apps.editor.scope.desc.profile' },
+  { value: 'email', descriptionKey: 'apps.editor.scope.desc.email' },
+  { value: 'phone', descriptionKey: 'apps.editor.scope.desc.phone' },
+  { value: 'offline_access', descriptionKey: 'apps.editor.scope.desc.offline_access' },
+  { value: 'roles', descriptionKey: 'apps.editor.scope.desc.roles' }
+];
+
+// Split a draft scope string on spaces, commas (ASCII/full-width) or enumeration commas.
+function scopeTokens(value) {
+  return String(value || '').split(/[\s,\uFF0C\u3001]+/).map(token => token.trim()).filter(Boolean);
+}
+
 const ClientLogo = {
   props: { client: Object, size: { type: String, default: 'md' } },
   setup(props) {
@@ -44,7 +61,11 @@ export default {
     const deleting = ref('');
 
     const editor = reactive({ open: false, mode: 'create', currentId: '', saving: false });
-    const form = reactive({ id: '', name: '', secret: '', logoUrl: '', redirects: '', scopes: '', active: 'true', requirePkce: true });
+    const form = reactive({ id: '', name: '', secret: '', logoUrl: '', redirects: '', scopes: [], active: 'true', requirePkce: true });
+    // Scope tag picker state: free-text draft, the custom input node and the preset select node.
+    const scopeDraft = ref('');
+    const scopeInputEl = ref(null);
+    const scopePreset = ref(null);
     const detail = ref(null);
 
     async function loadClients() {
@@ -84,15 +105,65 @@ export default {
 
     function setView(next) { view.value = next; storageSet('admin_apps_view', next); }
 
+    function clearScopeError() {
+      if (formStatus.kind === 'error' && formStatus.message === t('apps.editor.scope.required')) setFormStatus('', '');
+    }
+    // Append scopes, trimming and de-duplicating while respecting the server-side limit.
+    function addScopes(values) {
+      const incoming = Array.isArray(values) ? values : scopeTokens(values);
+      const merged = form.scopes.slice();
+      incoming.forEach(raw => {
+        const value = String(raw || '').trim();
+        if (!value || merged.includes(value) || merged.length >= SCOPE_LIMIT) return;
+        merged.push(value);
+      });
+      if (merged.length !== form.scopes.length) form.scopes = merged;
+      clearScopeError();
+    }
+    function removeScope(index) {
+      form.scopes = form.scopes.filter((_, position) => position !== index);
+      clearScopeError();
+    }
+    function commitScopeDraft() {
+      const tokens = scopeTokens(scopeDraft.value);
+      scopeDraft.value = '';
+      if (tokens.length) addScopes(tokens);
+    }
+    // Save always folds whatever is still typed into the picker, so a forgotten Enter loses nothing.
+    function mergeScopeDraft() {
+      const tokens = scopeTokens(scopeDraft.value);
+      if (tokens.length) addScopes(tokens);
+      scopeDraft.value = '';
+      return form.scopes.slice();
+    }
+    function addPresetScope(event) {
+      addScopes([event.target.value]);
+      if (scopePreset.value) scopePreset.value.value = '';
+    }
+    function onScopeKeydown(event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Enter' || event.key === ',' || event.key === '\uFF0C') {
+        // Keep Enter inside the picker: it must never submit #clientForm.
+        event.preventDefault();
+        commitScopeDraft();
+        return;
+      }
+      if (event.key === 'Backspace' && !scopeDraft.value && form.scopes.length) {
+        event.preventDefault();
+        removeScope(form.scopes.length - 1);
+      }
+    }
+
     function fillForm(client) {
       form.id = client ? client.id : '';
       form.name = client ? client.name || '' : '';
       form.secret = '';
       form.logoUrl = client ? client.logoUrl || '' : '';
       form.redirects = client ? (client.redirectUris || []).join('\n') : '';
-      form.scopes = client ? (client.scopes || []).join('\n') : '';
+      form.scopes = client ? (client.scopes || []).slice() : DEFAULT_SCOPES.slice();
       form.active = client && client.isActive === false ? 'false' : 'true';
       form.requirePkce = client ? client.requirePkce !== false : true;
+      scopeDraft.value = '';
     }
     function openCreate() {
       editor.mode = 'create'; editor.currentId = ''; fillForm(null); setFormStatus('', ''); editor.open = true;
@@ -106,9 +177,15 @@ export default {
     async function saveClient(event) {
       event.preventDefault();
       const mode = editor.mode;
+      const scopes = mergeScopeDraft();
+      if (!scopes.length) {
+        setFormStatus('error', t('apps.editor.scope.required'));
+        if (scopeInputEl.value) scopeInputEl.value.focus();
+        return;
+      }
       const body = {
         id: form.id.trim(), name: form.name.trim(), secret: form.secret.trim(), logoUrl: form.logoUrl.trim(),
-        redirectUris: splitList(form.redirects), scopes: splitList(form.scopes),
+        redirectUris: splitList(form.redirects), scopes,
         isActive: form.active === 'true', requirePkce: form.requirePkce
       };
       const url = mode === 'edit' ? `/api/clients/${encodeURIComponent(editor.currentId)}` : '/api/clients';
@@ -222,6 +299,38 @@ export default {
       </table></div></div>`;
     }
 
+    function renderScopePicker() {
+      const chosen = new Set(form.scopes);
+      return html`<div class="adm-field adm-scope-picker">
+        <span class="adm-label" id="clientScopesLabel">${t('apps.editor.field.scopes')}<span class="adm-label-note">${' \u00b7 ' + t('apps.editor.scope.count', { count: form.scopes.length })}</span></span>
+        <select class="adm-input" id="clientScopePreset" ref=${scopePreset} value="" aria-labelledby="clientScopesLabel"
+          aria-describedby="clientScopesHint" onChange=${addPresetScope}>
+          <option value="">${t('apps.editor.scope.preset_placeholder')}</option>
+          ${SCOPE_PRESETS.map(preset => {
+            const selected = chosen.has(preset.value);
+            return html`<option value=${preset.value} disabled=${selected}>
+              ${preset.value} \u00b7 ${t(preset.descriptionKey)}${selected ? ' \u00b7 ' + t('apps.editor.scope.selected') : ''}</option>`;
+          })}
+        </select>
+        <div class="adm-scope-chips" id="clientScopes" role="group" aria-labelledby="clientScopesLabel">
+          ${form.scopes.map((scope, index) => html`<span class="adm-scope-chip" key=${'scope-chip-' + index} title=${scope}>
+            <span class="adm-scope-chip-text">${scope}</span>
+            <button class="adm-scope-chip-remove" type="button" data-scope=${scope} title=${t('apps.editor.scope.remove', { scope })}
+              aria-label=${t('apps.editor.scope.remove', { scope })} onClick=${() => removeScope(index)}>\u00d7</button>
+          </span>`)}
+          ${form.scopes.length ? null : html`<span class="adm-scope-empty">${t('apps.editor.scope.empty')}</span>`}
+          <input class="adm-scope-input" id="clientScopeInput" ref=${scopeInputEl} type="text" spellcheck="false" autocomplete="off"
+            value=${scopeDraft.value} placeholder=${t('apps.editor.scope.input_placeholder')}
+            aria-labelledby="clientScopesLabel" aria-describedby="clientScopesHint"
+            onInput=${event => { scopeDraft.value = event.target.value; }} onKeydown=${onScopeKeydown} />
+          <button class="adm-scope-add" id="clientScopeAdd" type="button"
+            onClick=${() => { commitScopeDraft(); if (scopeInputEl.value) scopeInputEl.value.focus(); }}>${t('apps.editor.scope.add')}</button>
+        </div>
+        <span class="adm-hint" id="clientScopesHint">${t('apps.editor.scope.hint')}</span>
+        <span class="adm-hint">${t('apps.editor.help_scopes')}</span>
+      </div>`;
+    }
+
     function renderEditor() {
       const editing = editor.mode === 'edit';
       return html`<${Modal} open=${editor.open} id="clientModal" closeId="clientModalClose" size="md"
@@ -249,10 +358,7 @@ export default {
               <textarea class="adm-input adm-textarea is-mono" id="clientRedirects" required placeholder=${t('apps.editor.placeholder.redirects')}
                 value=${form.redirects} onInput=${event => { form.redirects = event.target.value; }}></textarea>
               <span class="adm-hint">${t('apps.editor.help_redirects')}</span></label>
-            <label class="adm-field"><span class="adm-label">${t('apps.editor.field.scopes')}</span>
-              <textarea class="adm-input adm-textarea is-mono" id="clientScopes" required placeholder=${t('apps.editor.placeholder.scopes')}
-                value=${form.scopes} onInput=${event => { form.scopes = event.target.value; }}></textarea>
-              <span class="adm-hint">${t('apps.editor.help_scopes')}</span></label>
+            ${renderScopePicker()}
             <label class="adm-field"><span class="adm-label">${t('apps.editor.field.active')}</span>
               <select class="adm-input" id="clientActive" value=${form.active} onChange=${event => { form.active = event.target.value; }}>
                 <option value="true" selected=${form.active === 'true'}>${t('apps.editor.active_yes')}</option>

@@ -2641,3 +2641,182 @@ html[data-admin-app] .napi-table tr.adm-detail-row td {
     transition: none;
   }
 }
+
+/* ======================================================================
+ * Client editor — scope tag picker (appended block)
+ *
+ * Self-contained on purpose: this block is added at the end of the sheet so
+ * concurrent edits elsewhere in this file do not produce merge conflicts.
+ * Chips reuse the blue-white palette and the 8px control corner.
+ * ====================================================================== */
+
+.adm-scope-picker {
+  gap: 6px;
+}
+
+#clientScopePreset {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+#clientScopePreset option:disabled {
+  color: var(--faint);
+}
+
+.adm-scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  transition: border-color var(--ease), box-shadow var(--ease);
+}
+
+.adm-scope-chips:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+
+.adm-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 2px 0 9px;
+  border: 1px solid var(--primary-fixed);
+  border-radius: var(--r-sm);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+.adm-scope-chip-text {
+  max-width: 180px;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-scope-chip-remove {
+  display: inline-grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--primary-strong);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--ease), color var(--ease);
+}
+
+.adm-scope-chip-remove:hover {
+  background: var(--primary-fixed);
+  color: var(--primary-strong);
+}
+
+.adm-scope-chip-remove:focus-visible,
+.adm-scope-add:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.adm-scope-empty {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.adm-scope-input {
+  flex: 1 1 130px;
+  min-width: 96px;
+  height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.adm-scope-input::placeholder {
+  color: var(--faint);
+  font-family: var(--sans);
+  font-size: 12px;
+}
+
+.adm-scope-input:focus {
+  outline: none;
+}
+
+.adm-scope-add {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ease), border-color var(--ease), color var(--ease);
+}
+
+.adm-scope-add:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+@media (max-width: 560px) {
+  .adm-scope-chips {
+    padding: 6px;
+  }
+
+  .adm-scope-chip {
+    height: 26px;
+  }
+
+  .adm-scope-chip-text {
+    max-width: 128px;
+  }
+
+  .adm-scope-chip-remove {
+    width: 20px;
+    height: 20px;
+    font-size: 15px;
+  }
+
+  .adm-scope-input {
+    flex-basis: 96px;
+    height: 28px;
+  }
+
+  .adm-scope-add {
+    height: 28px;
+    padding: 0 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-scope-chips,
+  .adm-scope-chip-remove,
+  .adm-scope-add {
+    animation: none;
+    transition: none;
+  }
+}
